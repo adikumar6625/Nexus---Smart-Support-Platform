@@ -1,6 +1,7 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const orderRoutes = require("./routes/order.routes");
 
 const app = express();
 app.use(cors());
@@ -8,10 +9,11 @@ app.use(express.json());
 
 app.get("/health", (req, res) => res.json({ status: "ok", service: "order-service" }));
 
-// TODO: build out real routes here. See README.md "Build order" for what
-// this service is responsible for.
-app.get("/", (req, res) => {
-  res.json({ message: "order-service is running but has no real routes yet." });
+app.use("/", orderRoutes); // Gateway strips the /orders prefix before forwarding
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: "Internal server error." });
 });
 
 const PORT = process.env.PORT || 4003;

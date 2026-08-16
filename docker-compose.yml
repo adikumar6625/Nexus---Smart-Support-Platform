@@ -77,7 +77,7 @@ services:
       - "4004:4004"
     environment:
       - PORT=4004
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
       - PRODUCT_SERVICE_URL=http://product-service:4002
       - ORDER_SERVICE_URL=http://order-service:4003
     depends_on:

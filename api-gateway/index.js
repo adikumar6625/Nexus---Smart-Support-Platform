@@ -5,7 +5,10 @@ const { createProxyMiddleware } = require("http-proxy-middleware");
 const authenticate = require("./middleware/authenticate");
 
 const app = express();
-app.use(cors());
+// Locally this allows everything (undefined = reflect any origin).
+// In production, set FRONTEND_URL to your deployed frontend's exact URL
+// so only your own frontend can call this API.
+app.use(cors({ origin: process.env.FRONTEND_URL || true }));
 
 // NOTE: don't use express.json() here globally — body parsing before
 // proxying can break http-proxy-middleware's request streaming. Each
