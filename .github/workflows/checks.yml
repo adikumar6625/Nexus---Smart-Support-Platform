@@ -15,3 +15,34 @@ jobs:
       - run: docker compose config --quiet
         env:
           JWT_SECRET: ci-config-check-only
+
+  live-storefront:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      JWT_SECRET: ci-only-test-signing-key-not-for-production
+      NEXUS_BROWSER_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix frontend
+      - run: docker compose up -d --build --wait --wait-timeout 120
+      - run: node tests/live-smoke.cjs
+      - name: Verify storefront in Chromium
+        run: |
+          npm run dev --prefix frontend -- --host localhost --port 5173 --strictPort > /tmp/nexus-vite.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl --fail --silent http://localhost:5173/ > /dev/null; then
+              node frontend/tests/storefront.cjs
+              exit $?
+            fi
+            sleep 1
+          done
+          cat /tmp/nexus-vite.log
+          exit 1
+      - if: failure()
+        run: docker compose ps
+      - if: always()
+        run: docker compose down

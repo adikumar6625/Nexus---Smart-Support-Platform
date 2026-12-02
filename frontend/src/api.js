@@ -2,13 +2,15 @@
 // never directly to a microservice. This mirrors how the real system works.
 const GATEWAY_URL = (import.meta.env.VITE_GATEWAY_URL || "http://localhost:3000").replace(/\/+$/, "");
 
-async function request(path, { method = "GET", body, token } = {}) {
+async function request(path, { method = "GET", body, token, session, idempotencyKey } = {}) {
   const headers = { "Content-Type": "application/json" };
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(`${GATEWAY_URL}${path}`, {
     method,
     headers,
+    credentials: session ? "include" : "omit",
     body: body ? JSON.stringify(body) : undefined,
   });
 
@@ -25,15 +27,21 @@ export const api = {
     request("/auth/signup", { method: "POST", body: { email, password } }),
 
   login: (email, password) =>
-    request("/auth/login", { method: "POST", body: { email, password } }),
+    request("/auth/login", { method: "POST", body: { email, password }, session: true }),
+  refresh: () => request("/auth/refresh", { method: "POST", session: true }),
+  logout: () => request("/auth/logout", { method: "POST", session: true }),
+
+  getProfile: (token) => request("/auth/profile", { token }),
+  updateProfile: (displayName, token) =>
+    request("/auth/profile", { method: "PATCH", token, body: { displayName } }),
 
   getProducts: () => request("/products"),
 
   createProduct: (product, token) =>
     request("/products", { method: "POST", body: product, token }),
 
-  createOrder: (items, token) =>
-    request("/orders", { method: "POST", body: { items }, token }),
+  createOrder: (items, token, idempotencyKey) =>
+    request("/orders", { method: "POST", body: { items }, token, idempotencyKey }),
 
   getOrders: (userId, token) =>
     request(`/orders/${userId}`, { token }),

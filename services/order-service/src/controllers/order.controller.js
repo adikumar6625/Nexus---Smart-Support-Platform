@@ -1,5 +1,6 @@
-const { resolveOrderItems, CheckoutError } = require("../checkout");
-const { createOrder, findOrdersByUser } = require("../models/order.model");
+const { createHash } = require("node:crypto");
+const { normalizeOrderItems, resolveOrderItems, CheckoutError } = require("../checkout");
+const { createOrder, findOrderByKey, findOrdersByUser } = require("../models/order.model");
 
 // The Gateway already verified the JWT and attaches the real user id in
 // this header — we trust it because only the Gateway can reach us directly
@@ -12,23 +13,40 @@ function getUserId(req) {
 async function placeOrder(req, res) {
   try {
     const userId = getUserId(req);
-    const { items } = req.body;
+    const { items } = req.body ?? {};
 
     if (!userId) {
       return res.status(401).json({ error: "Missing user identity." });
     }
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: "items must be a non-empty array." });
+    const key = req.get("Idempotency-Key");
+    if (key && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) {
+      return res.status(400).json({ error: "Idempotency-Key must be a UUID." });
+    }
+    const normalized = normalizeOrderItems(items);
+    const signature = key ? createHash("sha256").update(JSON.stringify(normalized)).digest("hex") : null;
+    if (key) {
+      const previous = await findOrderByKey(userId, key);
+      if (previous) return respondWithExistingOrder(res, previous, signature);
     }
 
-    const pricedItems = await resolveOrderItems(items, process.env.PRODUCT_SERVICE_URL);
-    const order = await createOrder(userId, pricedItems);
-    res.status(201).json(order);
+    const pricedItems = await resolveOrderItems(normalized, process.env.PRODUCT_SERVICE_URL);
+    const order = await createOrder(userId, pricedItems, key, signature);
+    if (order) return res.status(201).json(order);
+    const previous = await findOrderByKey(userId, key);
+    return respondWithExistingOrder(res, previous, signature);
   } catch (err) {
     if (err instanceof CheckoutError) return res.status(err.status).json({ error: err.message });
     console.error("Place order error:", err);
     res.status(500).json({ error: "Could not place order." });
   }
+}
+
+function respondWithExistingOrder(res, previous, signature) {
+  const { request_hash, ...order } = previous;
+  if (request_hash !== signature) {
+    return res.status(409).json({ error: "That checkout key was already used for a different cart." });
+  }
+  return res.status(200).json(order);
 }
 
 async function listOrders(req, res) {

@@ -5,13 +5,13 @@ class CheckoutError extends Error {
   }
 }
 
-async function resolveOrderItems(items, productServiceUrl, fetchProduct = fetch) {
+function normalizeOrderItems(items) {
   if (!Array.isArray(items) || items.length < 1 || items.length > 30) {
     throw new CheckoutError(400, "Checkout requires 1 to 30 distinct products.");
   }
 
   const productIds = new Set();
-  for (const item of items) {
+  return items.map((item) => {
     if (!item || typeof item.productId !== "string" || !/^[a-f0-9]{24}$/i.test(item.productId)
       || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) {
       throw new CheckoutError(400, "Each item needs a valid product ID and a quantity from 1 to 99.");
@@ -19,12 +19,16 @@ async function resolveOrderItems(items, productServiceUrl, fetchProduct = fetch)
     const id = item.productId.toLowerCase();
     if (productIds.has(id)) throw new CheckoutError(400, "Each product may appear only once.");
     productIds.add(id);
-  }
+    return { productId: id, quantity: item.quantity };
+  }).sort((first, second) => first.productId.localeCompare(second.productId));
+}
 
+async function resolveOrderItems(items, productServiceUrl, fetchProduct = fetch) {
+  const normalized = normalizeOrderItems(items);
   if (!productServiceUrl) throw new CheckoutError(503, "Product service is unavailable.");
   const baseUrl = productServiceUrl.replace(/\/+$/, "");
   try {
-    return await Promise.all(items.map(async ({ productId, quantity }) => {
+    return await Promise.all(normalized.map(async ({ productId, quantity }) => {
       const response = await fetchProduct(`${baseUrl}/${productId}`, {
         signal: AbortSignal.timeout(3000),
       });
@@ -34,7 +38,7 @@ async function resolveOrderItems(items, productServiceUrl, fetchProduct = fetch)
       if (typeof product.name !== "string" || !Number.isFinite(product.price) || product.price < 0) {
         throw new Error("Invalid catalog data.");
       }
-      return { productId: productId.toLowerCase(), quantity, name: product.name, price: product.price };
+      return { productId, quantity, name: product.name, price: product.price };
     }));
   } catch (error) {
     if (error instanceof CheckoutError) throw error;
@@ -42,4 +46,4 @@ async function resolveOrderItems(items, productServiceUrl, fetchProduct = fetch)
   }
 }
 
-module.exports = { CheckoutError, resolveOrderItems };
+module.exports = { CheckoutError, normalizeOrderItems, resolveOrderItems };

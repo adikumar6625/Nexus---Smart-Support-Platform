@@ -1,9 +1,8 @@
 const bcrypt = require("bcrypt");
-const jwt = require("jsonwebtoken");
+const { startSession } = require("./session.controller");
 const { findByEmail, createUser } = require("../models/user.model");
 
 const SALT_ROUNDS = 10;
-const TOKEN_EXPIRY = "2h";
 
 async function signup(req, res) {
   try {
@@ -45,13 +44,7 @@ async function login(req, res) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
-    const token = jwt.sign(
-      { sub: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: TOKEN_EXPIRY }
-    );
-
-    return res.json({ token, expiresIn: TOKEN_EXPIRY });
+    return await startSession(res, user);
   } catch (err) {
     console.error("Login error:", err);
     return res.status(500).json({ error: "Something went wrong during login." });

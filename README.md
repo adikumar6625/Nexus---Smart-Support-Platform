@@ -1,37 +1,58 @@
-# Nexus | Smart Support Platform
+# Nexus · Smart Support Platform
 
-Nexus combines an online catalog, checkout and customer support in one React application. It demonstrates a five-service Express architecture, JWT-based access control, PostgreSQL, MongoDB and a backend Gemini adapter.
+Nexus is a React storefront with a Node.js API gateway and four services for accounts, products, orders, and support. It demonstrates how a purchase and its support follow-up can share verified data across service boundaries.
+
+[Hosted frontend preview](https://microservices-ai-project.vercel.app) · The hosted build points to a localhost API. Use the local setup below to try the complete workflow.
+
+## What works
+
+- Sign-up, sign-in, rotating refresh cookies, customer profiles, and admin-only product creation.
+- Catalog, cart, demo checkout, and account-scoped order history. Checkout reads prices from the catalog. Concurrent retries with the same request key return one order.
+- Support chat can retrieve the signed-in customer's latest order directly. General Gemini chat is optional and requires a server-side key and model.
+
+Checkout creates a pending order without charging a payment. Inventory reservations and persistent chat history are outside the current implementation.
+
+## Application screenshots
+
+Captured from the local app with synthetic demo data.
+
+| Catalog | Checkout confirmation | Verified order support |
+| --- | --- | --- |
+| ![Product catalog with add-to-cart controls](docs/screenshots/catalog.png) | ![Order confirmation after demo checkout](docs/screenshots/checkout.png) | ![Support response showing the status of a saved order](docs/screenshots/order-support.png) |
+
+## Architecture
 
 ```mermaid
 flowchart LR
-  UI[React] --> G[API Gateway]
-  G --> A[Auth]
-  G --> P[Product]
-  G --> O[Order]
-  G --> C[AI Chat]
-  O --> P
-  C --> O
-  C --> Gemini
-  A --> SQL[(PostgreSQL)]
+  UI["React + Vite"] --> G["Express API gateway"]
+  G --> A["Auth"]
+  G --> P["Product"]
+  G --> O["Order"]
+  G --> C["Support chat"]
+  A --> SQL[("PostgreSQL")]
   O --> SQL
-  P --> M[(MongoDB)]
+  P --> DB[("MongoDB")]
+  O -->|"Catalog prices"| P
+  C -->|"Verified order status"| O
+  C -->|"General questions"| AI["Gemini API"]
 ```
 
-Auth issues access tokens and distinguishes administrator and customer accounts. Products can be listed publicly via the API. Administrators can add products. Checkout stores server-priced line items, and customers can read their own order history. The exact chat prompt **Where is my order?** reads the latest order through the Order service. General Gemini chat needs credentials and a model name.
+PostgreSQL stores accounts, refresh sessions, and orders. MongoDB stores catalog documents. Only the gateway publishes a host port in Docker Compose.
 
-## Local setup
+## Run locally
 
-1. Use Node 20+ and Docker with the engine running.
-2. Copy `.env.example` to `.env` and set a long, random `JWT_SECRET`. Set `GEMINI_API_KEY` and `GEMINI_MODEL` if testing general chat.
-3. Run `docker compose up --build`.
-4. If reusing an existing PostgreSQL volume, run the migration described in DEPLOYMENT.md before logging in.
-5. Run `npm ci --prefix frontend` and `npm run dev --prefix frontend`. Open the Vite URL.
-6. Register a demo user and promote that account locally with the documented SQL command. Sign in again, add a product, then demo the product-to-order flow with a separate customer. You can also set NEXUS_ADMIN_TOKEN to the local admin token and run `node scripts/seed-products.cjs`.
+Prerequisites are Node.js 20+ and Docker Compose. From the repository root, copy [`.env.example`](.env.example) to `.env` and set a strong `JWT_SECRET`.
 
-The gateway is on port 3000. The frontend defaults to that URL. Set `VITE_GATEWAY_URL` for other environments and set `FRONTEND_URL` to the exact browser origin.
+```bash
+docker compose up -d --build --wait
+npm ci --prefix frontend
+npm run dev --prefix frontend
+```
 
-`frontend/` contains the Vite app. `api-gateway/` and `services/` contain the backend. `scripts/` holds the database migration, and `tests/` holds checkout, authorization and chat regression tests.
+Open [http://localhost:5173](http://localhost:5173). The gateway defaults to port 3000. Set `GATEWAY_PORT` in the root environment and `VITE_GATEWAY_URL` in the frontend environment if that port is occupied.
 
-[Architecture](ARCHITECTURE.md) · [API](API_DOCUMENTATION.md) · [Deployment](DEPLOYMENT.md) · [Security](SECURITY.md) · [Testing](TESTING.md) · [Project checklist](PROJECT_CHECKLIST.md)
+For an existing PostgreSQL volume, follow the [migration instructions](docs/DEPLOYMENT.md#local-first). The same guide explains how to promote a local demo admin and add catalog products. To see the full customer flow, sign in with a separate account, add a product to the cart, check out, and ask support “Where is my order?”
 
-**Current scope.** Demo checkout creates a pending order without collecting payment. Inventory reservations, duplicate-order protection, refresh sessions, chat conversation history, UI overhaul and live hosting are pending. See the checklist for details.
+## Documentation
+
+[Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API_DOCUMENTATION.md) · [OpenAPI](openapi.json) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Security](SECURITY.md)

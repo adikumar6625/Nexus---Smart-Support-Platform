@@ -3,7 +3,9 @@ import { useAuth } from "../context/AuthContext.jsx";
 import Sidebar from "./Sidebar.jsx";
 
 export default function ProtectedRoute() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, checkingSession } = useAuth();
+
+  if (checkingSession) return <p role="status">Checking session...</p>;
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;

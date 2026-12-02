@@ -12,7 +12,7 @@ const authLimit = rateLimit({ maximum: 20, windowMs: 60_000 });
 const chatLimit = rateLimit({ maximum: 15, windowMs: 60_000 });
 // In production, set FRONTEND_URL to your deployed frontend's exact URL
 // to allow browser requests from that origin.
-app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:5173" }));
+app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:5173", credentials: true }));
 
 // NOTE: don't use express.json() here globally — body parsing before
 // proxying can break http-proxy-middleware's request streaming. Each
@@ -48,8 +48,17 @@ function proxy(target, prefix) {
 }
 
 // --- Auth Service: public, no token required to signup/login ---
+app.use("/auth/profile", authenticate);
+
 app.use(
   "/auth",
+  (req, res, next) => {
+    const origin = req.get("Origin");
+    if (origin && origin !== (process.env.FRONTEND_URL || "http://localhost:5173")) {
+      return res.status(403).json({ error: "Origin is not allowed." });
+    }
+    next();
+  },
   authLimit,
   proxy(process.env.AUTH_SERVICE_URL, "/auth")
 );

@@ -5,6 +5,7 @@ const modelPath = require.resolve("../services/order-service/src/models/order.mo
 let queriedUser;
 require.cache[modelPath] = {
   exports: {
+    findOrderByKey: () => assert.fail("unexpected key lookup"),
     createOrder: () => assert.fail("unexpected order creation"),
     findOrdersByUser: async (userId) => {
       queriedUser = userId;

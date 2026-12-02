@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -8,15 +8,21 @@ export default function CartPage() {
   const { items, updateQuantity, removeItem, clearCart, totalPrice } = useCart();
   const { token } = useAuth();
   const navigate = useNavigate();
+  const attempt = useRef(null);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
   async function handleCheckout() {
+    if (placing) return;
+    const cart = JSON.stringify(items);
+    if (attempt.current?.cart !== cart) {
+      attempt.current = { cart, key: crypto.randomUUID() };
+    }
     setError("");
     setPlacing(true);
     try {
-      const order = await api.createOrder(items, token);
+      const order = await api.createOrder(items, token, attempt.current.key);
       setConfirmedOrder(order);
       clearCart();
     } catch (err) {
@@ -74,12 +80,12 @@ export default function CartPage() {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <button className="btn-ghost" style={{ padding: "4px 10px" }} onClick={() => updateQuantity(item.productId, item.quantity - 1)}>−</button>
+                    <button className="btn-ghost" style={{ padding: "4px 10px" }} disabled={placing} onClick={() => updateQuantity(item.productId, item.quantity - 1)}>−</button>
                     <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, minWidth: 20, textAlign: "center" }}>{item.quantity}</span>
-                    <button className="btn-ghost" style={{ padding: "4px 10px" }} onClick={() => updateQuantity(item.productId, item.quantity + 1)}>+</button>
+                    <button className="btn-ghost" style={{ padding: "4px 10px" }} disabled={placing} onClick={() => updateQuantity(item.productId, item.quantity + 1)}>+</button>
                   </div>
                   <p style={{ fontFamily: "var(--font-mono)", fontSize: 14, minWidth: 70, textAlign: "right" }}>${(item.price * item.quantity).toFixed(2)}</p>
-                  <button className="btn-ghost" style={{ color: "var(--error)", fontSize: 12 }} onClick={() => removeItem(item.productId)}>Remove</button>
+                  <button className="btn-ghost" style={{ color: "var(--error)", fontSize: 12 }} disabled={placing} onClick={() => removeItem(item.productId)}>Remove</button>
                 </div>
               </div>
             ))}

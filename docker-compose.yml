@@ -30,7 +30,7 @@ services:
     build: ./api-gateway
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${GATEWAY_PORT:-3000}:3000"
     environment:
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
       - AUTH_SERVICE_URL=http://auth-service:4001
@@ -46,6 +46,7 @@ services:
     restart: unless-stopped
     environment:
       - PORT=4001
+      - SESSION_COOKIE_SECURE=
       - DATABASE_URL=postgresql://appuser:apppass@postgres:5432/authdb
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env}
     depends_on:

@@ -8,11 +8,14 @@ const navItems = [
   { to: "/cart", label: "Cart" },
   { to: "/orders", label: "Orders" },
   { to: "/chat", label: "AI Support" },
+  { to: "/profile", label: "Profile" },
 ];
 
 export default function Sidebar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const [gatewayStatus, setGatewayStatus] = useState("pending"); // pending | online | offline
 
   useEffect(() => {
@@ -24,9 +27,17 @@ export default function Sidebar() {
     return () => { cancelled = true; };
   }, []);
 
-  function handleLogout() {
-    logout();
-    navigate("/login");
+  async function handleLogout() {
+    setSignOutError("");
+    setSigningOut(true);
+    try {
+      await logout();
+      navigate("/login");
+    } catch {
+      setSignOutError("Could not sign out. Try again.");
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -68,9 +79,10 @@ export default function Sidebar() {
           <div style={styles.avatar}>{(user?.email || "?")[0].toUpperCase()}</div>
           <div style={{ minWidth: 0 }}>
             <p style={styles.userEmail} title={user?.email}>{user?.email}</p>
-            <button className="btn-ghost" style={styles.logoutBtn} onClick={handleLogout}>
-              Sign out
+            <button className="btn-ghost" style={styles.logoutBtn} onClick={handleLogout} disabled={signingOut}>
+              {signingOut ? "Signing out..." : "Sign out"}
             </button>
+            {signOutError && <p role="alert">{signOutError}</p>}
           </div>
         </div>
       </div>

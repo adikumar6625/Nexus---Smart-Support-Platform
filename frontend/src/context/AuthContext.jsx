@@ -1,41 +1,63 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { api } from "../api.js";
 
 const AuthContext = createContext(null);
+let refreshing;
 
-// Decode a JWT's payload WITHOUT verifying it — fine for reading our own
-// user id/email to display in the UI, since the real verification always
-// happens server-side (at the Gateway) on every actual request.
 function decodeToken(token) {
   try {
-    const payload = token.split(".")[1];
-    return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(payload), (character) => character.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return null;
   }
 }
 
+function withSessionLock(action) {
+  return navigator.locks ? navigator.locks.request("nexus-session", action) : action();
+}
+
+function refreshSession() {
+  refreshing ??= withSessionLock(api.refresh).finally(() => { refreshing = undefined; });
+  return refreshing;
+}
+
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem("token"));
-  const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem("token");
-    return saved ? decodeToken(saved) : null;
-  });
+  const [token, setToken] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const user = useMemo(() => token ? decodeToken(token) : null, [token]);
+  const expiresAt = user?.exp;
 
   useEffect(() => {
-    if (token) {
-      localStorage.setItem("token", token);
-      setUser(decodeToken(token));
-    } else {
-      localStorage.removeItem("token");
-      setUser(null);
-    }
-  }, [token]);
+    let active = true;
+    localStorage.removeItem("token");
+    refreshSession()
+      .then((session) => { if (active) setToken(session.token); })
+      .catch(() => {})
+      .finally(() => { if (active) setCheckingSession(false); });
+    return () => { active = false; };
+  }, []);
 
-  const login = (newToken) => setToken(newToken);
-  const logout = () => setToken(null);
+  useEffect(() => {
+    if (!expiresAt) return;
+    let active = true;
+    const timeout = setTimeout(() => {
+      refreshSession()
+        .then((session) => { if (active) setToken(session.token); })
+        .catch(() => { if (active) setToken(null); });
+    }, Math.max(0, expiresAt * 1000 - Date.now() - 30_000));
+    return () => { active = false; clearTimeout(timeout); };
+  }, [expiresAt]);
+
+  async function logout() {
+    await refreshing?.catch(() => {});
+    await withSessionLock(api.logout);
+    setToken(null);
+  }
 
   return (
-    <AuthContext.Provider value={{ token, user, login, logout, isAuthenticated: !!token }}>
+    <AuthContext.Provider value={{ token, user, login: setToken, logout, checkingSession, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );
