@@ -298,11 +298,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "price_asc",
-                "price_desc"
-              ]
+              "enum": ["newest", "price_asc", "price_desc"]
             }
           },
           {
@@ -496,10 +492,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "name",
-                  "price"
-                ],
+                "required": ["name", "price"],
                 "properties": {
                   "name": {
                     "type": "string",
@@ -908,12 +901,57 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "string"
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "reply": {
+                          "type": "string"
+                        },
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "price": {
+                                "type": "number"
+                              },
+                              "category": {
+                                "type": "string"
+                              },
+                              "stock": {
+                                "type": "integer",
+                                "nullable": true
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "required": ["reply"]
+                    },
+                    {
+                      "type": "object",
+                      "required": ["conversation", "messages"],
+                      "properties": {
+                        "conversation": {
+                          "$ref": "#/components/schemas/Conversation"
+                        },
+                        "messages": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/SupportMessage"
+                          },
+                          "maxItems": 100
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -937,6 +975,12 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Conversation not found"
+          },
+          "409": {
+            "description": "Conversation changed while request was processing"
           },
           "429": {
             "description": "Request limit exceeded",
@@ -1079,10 +1123,7 @@
                     },
                     "role": {
                       "type": "string",
-                      "enum": [
-                        "customer",
-                        "admin"
-                      ]
+                      "enum": ["customer", "admin"]
                     },
                     "display_name": {
                       "type": "string"
@@ -1116,9 +1157,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "displayName"
-                ],
+                "required": ["displayName"],
                 "properties": {
                   "displayName": {
                     "type": "string",
@@ -1147,10 +1186,7 @@
                     },
                     "role": {
                       "type": "string",
-                      "enum": [
-                        "customer",
-                        "admin"
-                      ]
+                      "enum": ["customer", "admin"]
                     },
                     "display_name": {
                       "type": "string"
@@ -1409,17 +1445,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "status"
-                ],
+                "required": ["status"],
                 "properties": {
                   "status": {
                     "type": "string",
-                    "enum": [
-                      "processing",
-                      "shipped",
-                      "delivered"
-                    ]
+                    "enum": ["processing", "shipped", "delivered"]
                   }
                 }
               }
@@ -1504,9 +1534,7 @@
                       },
                       {
                         "type": "object",
-                        "required": [
-                          "id"
-                        ],
+                        "required": ["id"],
                         "properties": {
                           "id": {
                             "type": "string",
@@ -1557,9 +1585,7 @@
                     },
                     {
                       "type": "object",
-                      "required": [
-                        "id"
-                      ],
+                      "required": ["id"],
                       "properties": {
                         "id": {
                           "type": "string",
@@ -1625,9 +1651,7 @@
                     },
                     {
                       "type": "object",
-                      "required": [
-                        "id"
-                      ],
+                      "required": ["id"],
                       "properties": {
                         "id": {
                           "type": "string",
@@ -1690,6 +1714,450 @@
           }
         }
       }
+    },
+    "/auth/admin/users": {
+      "get": {
+        "summary": "Search registered users",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminAccount"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "registered": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "500": {
+            "description": "Service error"
+          }
+        }
+      }
+    },
+    "/auth/admin/users/{id}/role": {
+      "patch": {
+        "summary": "Change another user's role",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["role"],
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": ["customer", "admin"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Account not found"
+          },
+          "409": {
+            "description": "Cannot change own role"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "500": {
+            "description": "Service error"
+          }
+        }
+      }
+    },
+    "/products/admin/analytics": {
+      "get": {
+        "summary": "Read catalog inventory analytics",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catalog summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "lowStockCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "lowStock": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "_id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "stock": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "500": {
+            "description": "Service error"
+          }
+        }
+      }
+    },
+    "/orders/admin/analytics": {
+      "get": {
+        "summary": "Read order analytics",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total_orders": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "delivered_value": {
+                      "type": "string"
+                    },
+                    "statuses": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "trend": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "popular": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "product_id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "units": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "500": {
+            "description": "Service error"
+          }
+        }
+      }
+    },
+    "/chat/conversations": {
+      "get": {
+        "summary": "List own conversations",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent conversations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Conversation"
+                  },
+                  "maxItems": 50
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Support storage unavailable"
+          }
+        }
+      }
+    },
+    "/chat/conversations/{id}": {
+      "get": {
+        "summary": "Read a saved conversation",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Conversation"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "messages": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/SupportMessage"
+                          },
+                          "maxItems": 100
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid conversation ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Conversation not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Support storage unavailable"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a saved conversation",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "Invalid conversation ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Conversation not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Support storage unavailable"
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "summary": "Check service and database readiness",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "All upstream services are ready"
+          },
+          "503": {
+            "description": "An upstream service is unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1708,10 +2176,7 @@
     "schemas": {
       "Credentials": {
         "type": "object",
-        "required": [
-          "email",
-          "password"
-        ],
+        "required": ["email", "password"],
         "properties": {
           "email": {
             "type": "string",
@@ -1727,10 +2192,7 @@
       },
       "ProductInput": {
         "type": "object",
-        "required": [
-          "name",
-          "price"
-        ],
+        "required": ["name", "price"],
         "properties": {
           "name": {
             "type": "string",
@@ -1759,9 +2221,7 @@
       },
       "Checkout": {
         "type": "object",
-        "required": [
-          "items"
-        ],
+        "required": ["items"],
         "properties": {
           "items": {
             "type": "array",
@@ -1769,10 +2229,7 @@
             "maxItems": 30,
             "items": {
               "type": "object",
-              "required": [
-                "productId",
-                "quantity"
-              ],
+              "required": ["productId", "quantity"],
               "properties": {
                 "productId": {
                   "type": "string",
@@ -1794,22 +2251,25 @@
       },
       "Message": {
         "type": "object",
-        "required": [
-          "message"
-        ],
+        "required": ["message"],
         "properties": {
           "message": {
             "type": "string",
             "minLength": 1,
             "maxLength": 2000
+          },
+          "conversationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "save": {
+            "type": "boolean"
           }
         }
       },
       "Error": {
         "type": "object",
-        "required": [
-          "error"
-        ],
+        "required": ["error"],
         "properties": {
           "error": {
             "type": "string"
@@ -1885,13 +2345,7 @@
           },
           "shipping_address": {
             "type": "object",
-            "required": [
-              "label",
-              "recipient",
-              "line1",
-              "city",
-              "country"
-            ],
+            "required": ["label", "recipient", "line1", "city", "country"],
             "properties": {
               "label": {
                 "type": "string",
@@ -1932,13 +2386,7 @@
       },
       "ShippingAddress": {
         "type": "object",
-        "required": [
-          "label",
-          "recipient",
-          "line1",
-          "city",
-          "country"
-        ],
+        "required": ["label", "recipient", "line1", "city", "country"],
         "properties": {
           "label": {
             "type": "string",
@@ -1971,6 +2419,87 @@
           "country": {
             "type": "string",
             "maxLength": 100
+          }
+        }
+      },
+      "AdminAccount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": ["customer", "admin"]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Conversation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 72
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupportMessage": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["user", "assistant"]
+          },
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["order", "catalog", "help", "general"]
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "number"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "stock": {
+                  "type": "integer",
+                  "nullable": true
+                }
+              }
+            }
           }
         }
       }

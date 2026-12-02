@@ -21,7 +21,9 @@ export default function OrdersPage({ admin = false }) {
     <div>
       <header style={{ marginBottom: 32 }}>
         <p className="label-eyebrow">Order Service</p>
-        <h1 style={{ fontSize: 28, marginTop: 6 }}>{admin ? "Manage orders" : "Your orders"}</h1>
+        <h1 style={{ fontSize: 28, marginTop: 6 }}>
+          {admin ? "Manage orders" : "Your orders"}
+        </h1>
       </header>
 
       {loading ? (
@@ -31,7 +33,10 @@ export default function OrdersPage({ admin = false }) {
           <p role="alert">{error}</p>
         </div>
       ) : orders.length === 0 ? (
-        <div className="card" style={{ textAlign: "center", padding: "48px 24px" }}>
+        <div
+          className="card"
+          style={{ textAlign: "center", padding: "48px 24px" }}
+        >
           <p style={{ color: "var(--ink-muted)", fontSize: 14 }}>
             No orders yet. Your orders will appear here after checkout.
           </p>
@@ -39,9 +44,24 @@ export default function OrdersPage({ admin = false }) {
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {orders.map((order) => (
-            <div className="card" key={order.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div
+              className="card order-row"
+              key={order.id}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
               <div>
-                <p style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--ink-faint)" }}>
+                <p
+                  style={{
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 12,
+                    color: "var(--ink-muted)",
+                    overflowWrap: "anywhere",
+                  }}
+                >
                   #{order.id}
                 </p>
                 <p style={{ fontSize: 14, marginTop: 4 }}>
@@ -69,10 +89,17 @@ function StatusBadge({ status }) {
   };
   const c = colors[status] || colors.pending;
   return (
-    <span style={{
-      background: c.bg, color: c.fg, fontSize: 12, fontWeight: 600,
-      padding: "6px 12px", borderRadius: 999, textTransform: "capitalize",
-    }}>
+    <span
+      style={{
+        background: c.bg,
+        color: c.fg,
+        fontSize: 12,
+        fontWeight: 600,
+        padding: "6px 12px",
+        borderRadius: 999,
+        textTransform: "capitalize",
+      }}
+    >
       {status || "pending"}
     </span>
   );

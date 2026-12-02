@@ -1,0 +1,137 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+envVarGroups:
+  - name: nexus-signing
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+  - name: nexus-inventory
+    envVars:
+      - key: INVENTORY_SERVICE_KEY
+        generateValue: true
+
+databases:
+  - name: nexus-postgres
+    region: oregon
+    plan: basic-256mb
+    ipAllowList: []
+
+services:
+  - type: web
+    name: nexus-gateway
+    runtime: docker
+    region: oregon
+    plan: starter
+    rootDir: api-gateway
+    healthCheckPath: /ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: nexus-signing
+      - key: FRONTEND_URL
+        sync: false
+      - key: AUTH_SERVICE_HOSTPORT
+        fromService:
+          name: nexus-auth
+          type: pserv
+          property: hostport
+      - key: PRODUCT_SERVICE_HOSTPORT
+        fromService:
+          name: nexus-product
+          type: pserv
+          property: hostport
+      - key: ORDER_SERVICE_HOSTPORT
+        fromService:
+          name: nexus-order
+          type: pserv
+          property: hostport
+      - key: AI_CHAT_SERVICE_HOSTPORT
+        fromService:
+          name: nexus-support
+          type: pserv
+          property: hostport
+
+  - type: pserv
+    name: nexus-auth
+    runtime: docker
+    region: oregon
+    plan: starter
+    rootDir: services/auth-service
+    healthCheckPath: /ready
+    preDeployCommand: node src/config/migrate.js
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: nexus-signing
+      - key: PORT
+        value: "4001"
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nexus-postgres
+          property: connectionString
+
+  - type: pserv
+    name: nexus-product
+    runtime: docker
+    region: oregon
+    plan: starter
+    rootDir: services/product-service
+    healthCheckPath: /ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: nexus-inventory
+      - key: PORT
+        value: "4002"
+      - key: MONGO_URL
+        sync: false
+
+  - type: pserv
+    name: nexus-order
+    runtime: docker
+    region: oregon
+    plan: starter
+    rootDir: services/order-service
+    healthCheckPath: /ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: nexus-inventory
+      - key: PORT
+        value: "4003"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nexus-postgres
+          property: connectionString
+      - key: PRODUCT_SERVICE_HOSTPORT
+        fromService:
+          name: nexus-product
+          type: pserv
+          property: hostport
+
+  - type: pserv
+    name: nexus-support
+    runtime: docker
+    region: oregon
+    plan: starter
+    rootDir: services/ai-chat-service
+    healthCheckPath: /ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PORT
+        value: "4004"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nexus-postgres
+          property: connectionString
+      - key: PRODUCT_SERVICE_HOSTPORT
+        fromService:
+          name: nexus-product
+          type: pserv
+          property: hostport
+      - key: ORDER_SERVICE_HOSTPORT
+        fromService:
+          name: nexus-order
+          type: pserv
+          property: hostport
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false

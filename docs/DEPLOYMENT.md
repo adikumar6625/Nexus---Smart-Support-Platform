@@ -1,31 +1,44 @@
-# Nexus deployment
+﻿# Deploying Nexus
 
 ## Local first
 
-Run commands from the repository root.
+From the repository root, copy `.env.example` to `.env`, set a strong `JWT_SECRET`, and run `docker compose up -d --build --wait`. Compose initializes a single-node MongoDB replica set because inventory reservations require transactions. For an existing PostgreSQL volume, apply the current additive schema before testing checkout and support.
 
-- Copy `.env.example` to `.env`. Set `JWT_SECRET` to a long random secret and optionally set the Gemini variables.
-- Run `docker compose up --build`. Fresh PostgreSQL volumes apply the schema automatically. For existing volumes, run the following from the repo root in PowerShell.
-
-```powershell
-Get-Content -Raw services/auth-service/src/config/init.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U appuser -d authdb
+```bash
+docker compose exec -T auth-service node src/config/migrate.js
 ```
 
-Register your demo administrator first. On your local demo database, substitute their email and run:
+Register a demo administrator using the app. On the local database, substitute the account email below, then sign in again.
 
-```powershell
+```bash
 docker compose exec postgres psql -U appuser -d authdb -c "UPDATE users SET role='admin' WHERE email='admin@example.com';"
 ```
 
-Sign in again to get a new role claim. Create catalog entries from the admin's Catalog page.
+Add catalog entries from the Admin dashboard or run `node scripts/seed-products.cjs` with `NEXUS_ADMIN_TOKEN` set to a local admin access token. Use sample data.
 
-## Render, Atlas and Vercel
+## Render and MongoDB Atlas
 
-1. Create PostgreSQL and MongoDB databases. Restrict database network access to the backend and configure TLS per the providers. MongoDB must be a replica set or sharded cluster that supports transactions. Local Compose initializes a single-node replica set automatically.
-2. Run `npm ci --prefix scripts` if a lockfile is present, or `npm install --prefix scripts`. Set `DATABASE_URL` to a database connection URL with verified TLS and run `node scripts/migrate.js`. Apply migrations before routing traffic.
-3. On Render create the four downstream Docker services on a private network using their service directories as Docker contexts. Set Auth and Order `DATABASE_URL`, Product `MONGO_URL`, Order `PRODUCT_SERVICE_URL`, and Chat `ORDER_SERVICE_URL`. Set `JWT_SECRET` in Auth and Gateway. Set the same dedicated `INVENTORY_SERVICE_KEY` in Product and Order. Set `GEMINI_API_KEY` and `GEMINI_MODEL` in Chat.
-4. Expose only the Gateway. Use its Dockerfile in `api-gateway/`, set the four `*_SERVICE_URL` variables to downstream private URLs, configure `FRONTEND_URL` for the exact frontend origin and use `/health` for its health probe.
-5. On Vercel set the root to `frontend`, use the Vite build and publish `dist`. Set `VITE_GATEWAY_URL` to the gateway HTTPS URL and redeploy after changing it. The existing SPA rewrite handles direct route navigation.
-6. Run the [acceptance checks](TESTING.md). Verify database persistence, HTTPS, CORS, service isolation and browser connectivity before publishing a demo URL.
+1. Review [render.yaml](../render.yaml) with the repository owner. It defines one public gateway, four private Docker services, a private Render PostgreSQL database, and generated JWT and inventory secrets. Services share a region so Render can resolve their private addresses. The Auth service runs the schema migration before deployment. Confirm the resource plan and pricing before applying the Blueprint. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+2. Prepare a MongoDB Atlas deployment that supports transactions. Create a product database user and use Atlas network access settings to allow the required Render egress addresses. Supply its connection string as `MONGO_URL` in the Render Dashboard.
+3. In Render, connect the GitHub repository and select the root Blueprint. Set `FRONTEND_URL` to the exact HTTPS frontend origin. If enabling general Gemini chat, supply `GEMINI_API_KEY` and `GEMINI_MODEL` in Render. Catalog and order support work without Gemini. Keep secrets out of Git and Vercel.
+4. Confirm that the gateway returns 200 from `/ready`. The gateway checks the internal services and their database readiness. Only the gateway accepts public traffic.
 
-Private services and database instances may carry charges. Confirm pricing, availability, cold-start behavior and limits for each service before provisioning. Browser sessions need same-site frontend and API hostnames in production, such as app.example.com and api.example.com. Set `SESSION_COOKIE_SECURE=true` in Auth and configure FRONTEND_URL to the exact HTTPS origin. Use localhost consistently across both local origins. A Render Blueprint is not included. Verify the hosted UI and API together before publishing a full demo link.
+The Blueprint selects paid Render plans. The private services require supported private compute, and the PostgreSQL instance is also billed. Atlas and any custom domains may add cost. Confirm current rates and quotas before applying. [Render private networking](https://render.com/docs/private-network)
+
+## Vercel and browser sessions
+
+1. Set the Vercel project root to `frontend`, use the Vite preset, and publish `dist`. The committed Vercel rewrite serves the React app for direct links.
+2. Set the production `VITE_GATEWAY_URL` to the HTTPS gateway origin and redeploy. Verify that the production bundle points to the expected gateway. [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)
+3. Use same-site HTTPS hosts under a domain you control, such as `app.example.com` and `api.example.com`. Auth uses a Secure, HttpOnly, SameSite=Lax refresh cookie. Different provider domains can block session restoration in the browser. Configure `FRONTEND_URL` to the frontend host exactly.
+
+## Verify before sharing
+
+Run the read-only hosted smoke test with the actual origins:
+
+```bash
+node scripts/verify-deployment.cjs https://app.example.com https://api.example.com
+```
+
+The script checks HTTPS URLs, direct Vercel routes, the deployed bundle's gateway origin, the catalog response, and credentialed CORS. Then use a staging demo account in a browser to sign in, reload to confirm session restoration, and verify catalog, checkout, order history, and support as described in [Testing](TESTING.md). Confirm rate limiting behind the hosted proxy before inviting users.
+
+The current Vercel preview was previously verified to load its frontend. A hosted backend and an end-to-end deployment still need verification.

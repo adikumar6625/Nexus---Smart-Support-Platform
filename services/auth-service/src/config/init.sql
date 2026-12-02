@@ -64,3 +64,13 @@ CREATE TABLE IF NOT EXISTS shipping_addresses (
 CREATE INDEX IF NOT EXISTS shipping_addresses_user_idx ON shipping_addresses (user_id, created_at, id);
 ALTER TABLE checkout_attempts ADD COLUMN IF NOT EXISTS shipping_address JSONB;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_address JSONB;
+
+CREATE TABLE IF NOT EXISTS chat_conversations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(72) NOT NULL,
+    messages JSONB NOT NULL CHECK (jsonb_typeof(messages) = 'array'),
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS chat_conversations_user_idx ON chat_conversations (user_id, updated_at DESC, id DESC);

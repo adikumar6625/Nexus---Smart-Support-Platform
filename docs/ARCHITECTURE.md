@@ -32,3 +32,7 @@ The two databases commit independently. If Order loses the response or stops aft
 Historical reservations without per-item tracking metadata can be cancelled, but their stock needs manual reconciliation. Deleted products and products whose stock tracking has been disabled are not credited. Shipment statuses are internal workflow states.
 
 Order owns saved shipping addresses. Checkout copies the selected address into the durable attempt and the resulting order. The order keeps its delivery details if the customer edits or deletes the saved address.
+
+The admin dashboard requests service-owned aggregates through the gateway. Auth counts accounts, Product counts catalog items and tracked stock at five units or fewer, and Order aggregates its stored snapshots. Delivered order value is the sum of demo orders marked delivered. The dashboard counts recent daily orders and ranks products by units in active orders from the last 30 days. It does not represent payments collected.
+
+Chat owns its conversation table in PostgreSQL. The gateway forwards the authenticated subject, and every conversation read, update, and delete is scoped to that subject. Catalog results and order statuses come from their respective services. Only previous general-shopping turns are sent to Gemini as context.

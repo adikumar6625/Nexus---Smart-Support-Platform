@@ -15,7 +15,9 @@ const hash = (token) => createHash("sha256").update(token).digest("hex");
 const randomToken = () => randomBytes(32).toString("hex");
 
 function readRefreshToken(req) {
-  const entry = (req.headers.cookie || "").split(";").map((part) => part.trim())
+  const entry = (req.headers.cookie || "")
+    .split(";")
+    .map((part) => part.trim())
     .find((part) => part.startsWith(cookieName + "="));
   const token = entry?.slice(cookieName.length + 1);
   return /^[0-9a-f]{64}$/.test(token || "") ? token : null;
@@ -23,8 +25,11 @@ function readRefreshToken(req) {
 
 function respondWithSession(res, user, refreshToken, maxAge) {
   const expiresIn = "10m";
-  const token = jwt.sign({ sub: user.id, email: user.email, role: user.role },
-    process.env.JWT_SECRET, { algorithm: "HS256", expiresIn });
+  const token = jwt.sign(
+    { sub: user.id, email: user.email, role: user.role },
+    process.env.JWT_SECRET,
+    { algorithm: "HS256", expiresIn },
+  );
   res.cookie(cookieName, refreshToken, { ...cookieOptions, maxAge });
   res.set("Cache-Control", "no-store");
   return res.json({ token, expiresIn });
@@ -34,7 +39,7 @@ async function startSession(res, user) {
   const refreshToken = randomToken();
   await pool.query(
     "INSERT INTO refresh_sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)",
-    [user.id, hash(refreshToken), new Date(Date.now() + refreshLifetime)]
+    [user.id, hash(refreshToken), new Date(Date.now() + refreshLifetime)],
   );
   return respondWithSession(res, user, refreshToken, refreshLifetime);
 }
@@ -50,11 +55,16 @@ async function refresh(req, res, next) {
        FROM users WHERE session.user_id = users.id AND session.token_hash = $1
        AND session.expires_at > NOW()
        RETURNING users.id, users.email, users.role, session.expires_at`,
-      [hash(token), hash(replacement)]
+      [hash(token), hash(replacement)],
     );
     const user = result.rows[0];
     if (!user) return res.status(401).json({ error: "Session has expired." });
-    return respondWithSession(res, user, replacement, Math.max(0, user.expires_at - Date.now()));
+    return respondWithSession(
+      res,
+      user,
+      replacement,
+      Math.max(0, user.expires_at - Date.now()),
+    );
   } catch (error) {
     return next(error);
   }
@@ -63,7 +73,10 @@ async function refresh(req, res, next) {
 async function logout(req, res, next) {
   try {
     const token = readRefreshToken(req);
-    if (token) await pool.query("DELETE FROM refresh_sessions WHERE token_hash = $1", [hash(token)]);
+    if (token)
+      await pool.query("DELETE FROM refresh_sessions WHERE token_hash = $1", [
+        hash(token),
+      ]);
     res.clearCookie(cookieName, cookieOptions);
     return res.status(204).end();
   } catch (error) {

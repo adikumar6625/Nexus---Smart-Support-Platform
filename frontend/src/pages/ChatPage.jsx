@@ -1,107 +1,242 @@
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
+const prompts = [
+  "Where is my order?",
+  "Find products",
+  "How do I cancel my order?",
+];
+const money = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+
 export default function ChatPage() {
   const { token } = useAuth();
-  const [messages, setMessages] = useState([
-    { role: "assistant", content: "Hi! Ask me for shopping advice or check the status of your latest order." },
-  ]);
+  const [conversations, setConversations] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
+  const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
-  const bottomRef = useRef(null);
+  const [notice, setNotice] = useState("");
+  const bottom = useRef(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, sending]);
+    let active = true;
+    api
+      .getConversations(token)
+      .then((list) => {
+        if (active) setConversations(list);
+      })
+      .catch((failure) => {
+        if (active) setError(failure.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
-  function handleSend(e) {
-    e.preventDefault();
-    sendMessage(input);
-  }
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "nearest" });
+  }, [messages, busy]);
 
-  async function sendMessage(message) {
-    if (!message.trim() || sending) return;
-
-    const userMessage = { role: "user", content: message.trim() };
-    setMessages((prev) => [...prev, userMessage]);
+  function newConversation() {
+    setSelected(null);
+    setMessages([]);
     setInput("");
     setError("");
-    setSending(true);
+    setNotice("");
+  }
 
+  async function open(id) {
+    setBusy("open");
+    setError("");
+    setNotice("");
     try {
-      const { reply } = await api.sendChatMessage(userMessage.content, token);
-      setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
-    } catch (err) {
-      setError(err.message);
+      const conversation = await api.getConversation(id, token);
+      setSelected(id);
+      setMessages(conversation.messages);
+      setInput("");
+    } catch (failure) {
+      setError(failure.message);
     } finally {
-      setSending(false);
+      setBusy(null);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm("Delete this conversation?")) return;
+    setBusy("delete");
+    setError("");
+    try {
+      await api.deleteConversation(selected, token);
+      setConversations((current) =>
+        current.filter(({ id }) => id !== selected),
+      );
+      newConversation();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function send(text) {
+    const message = text.trim();
+    if (!message || busy) return;
+    setBusy("send");
+    setInput("");
+    setError("");
+    setNotice("");
+    try {
+      const { conversation, messages: turn } = await api.sendChatMessage(
+        message,
+        token,
+        selected,
+      );
+      setSelected(conversation.id);
+      setConversations((current) =>
+        [
+          conversation,
+          ...current.filter(({ id }) => id !== conversation.id),
+        ].slice(0, 50),
+      );
+      setMessages((current) => [...current, ...turn].slice(-100));
+    } catch (failure) {
+      setInput(message);
+      setError(failure.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice("Copied response.");
+    } catch {
+      setNotice("Clipboard unavailable.");
     }
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 80px)" }}>
-      <header style={{ marginBottom: 20 }}>
-        <p className="label-eyebrow">Nexus support</p>
-        <h1 style={{ fontSize: 28, marginTop: 6 }}>Support assistant</h1>
-      </header>
-
-      <div className="card" style={{ flex: 1, display: "flex", flexDirection: "column", padding: 0, overflow: "hidden" }}>
-        <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 14 }}>
-          {messages.map((m, i) => (
-            <ChatBubble key={i} role={m.role} content={m.content} />
+    <section className="support-page">
+      <h1>Support assistant</h1>
+      <div className="support-layout">
+        <aside className="card support-history" aria-label="Conversations">
+          <button
+            className="btn-primary"
+            disabled={!!busy}
+            onClick={newConversation}
+          >
+            New conversation
+          </button>
+          <h2>History</h2>
+          {!conversations.length && <p>No saved conversations.</p>}
+          {conversations.map(({ id, title }) => (
+            <button
+              type="button"
+              key={id}
+              className="btn-ghost"
+              aria-pressed={id === selected}
+              disabled={!!busy}
+              onClick={() => open(id)}
+            >
+              {title}
+            </button>
           ))}
-          {sending && <ChatBubble role="assistant" content="…thinking" pending />}
-          <div ref={bottomRef} />
+        </aside>
+        <div className="card support-chat">
+          {selected && (
+            <div className="support-toolbar">
+              <button className="btn-ghost" disabled={!!busy} onClick={remove}>
+                Delete conversation
+              </button>
+            </div>
+          )}
+          <div className="support-messages" role="log" aria-label="Messages">
+            {!messages.length && (
+              <p>
+                Search the catalog, check your latest order, or ask for shopping
+                advice.
+              </p>
+            )}
+            {messages.map((message, index) => (
+              <article
+                className={`support-message ${message.role}`}
+                key={index}
+              >
+                <p>{message.text}</p>
+                {message.products?.length > 0 && (
+                  <ul className="support-products">
+                    {message.products.map((product) => (
+                      <li key={product.id}>
+                        <strong>{product.name}</strong>
+                        <span>
+                          {product.category} - {money.format(product.price)}
+                        </span>
+                        {product.stock === 0 && <span>Out of stock</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {message.role === "assistant" && (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => copy(message.text)}
+                  >
+                    Copy response
+                  </button>
+                )}
+              </article>
+            ))}
+            {busy === "send" && <p role="status">Waiting for a response...</p>}
+            <div ref={bottom} />
+          </div>
+          {notice && <p role="status">{notice}</p>}
+          {error && (
+            <p className="error-banner" role="alert">
+              {error}
+            </p>
+          )}
+
+          <div className="support-toolbar">
+            {prompts.map((prompt) => (
+              <button
+                type="button"
+                className="btn-ghost"
+                key={prompt}
+                disabled={!!busy}
+                onClick={() => send(prompt)}
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+          <form
+            className="support-input"
+            onSubmit={(event) => {
+              event.preventDefault();
+              send(input);
+            }}
+          >
+            <input
+              aria-label="Message to Nexus support"
+              placeholder="Type a message"
+              maxLength={2000}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              disabled={!!busy}
+            />
+            <button className="btn-accent" disabled={!!busy || !input.trim()}>
+              Send
+            </button>
+          </form>
         </div>
-
-        {error && (
-          <div className="error-banner" style={{ margin: "0 24px 12px" }}>{error}</div>
-        )}
-
-        <div style={{ padding: "0 16px 12px" }}>
-          <button className="btn-ghost" type="button" disabled={sending} onClick={() => sendMessage("Where is my order?")}>
-            Where is my order?
-          </button>
-        </div>
-        <form onSubmit={handleSend} style={{ display: "flex", gap: 10, padding: 16, borderTop: "1px solid var(--border)" }}>
-          <input
-            placeholder="Ask about an order, a product, anything…"
-            aria-label="Message to Nexus support"
-            maxLength={2000}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={sending}
-          />
-          <button className="btn-accent" type="submit" disabled={sending || !input.trim()}>
-            Send
-          </button>
-        </form>
       </div>
-    </div>
-  );
-}
-
-function ChatBubble({ role, content, pending }) {
-  const isUser = role === "user";
-  return (
-    <div style={{ display: "flex", justifyContent: isUser ? "flex-end" : "flex-start" }}>
-      <div
-        style={{
-          maxWidth: "70%",
-          background: isUser ? "var(--navy)" : "var(--surface-sunken)",
-          color: isUser ? "white" : "var(--ink)",
-          padding: "10px 14px",
-          borderRadius: isUser ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
-          fontSize: 14,
-          lineHeight: 1.5,
-          opacity: pending ? 0.6 : 1,
-          whiteSpace: "pre-wrap",
-        }}
-      >
-        {content}
-      </div>
-    </div>
+    </section>
   );
 }

@@ -5,10 +5,13 @@ const lifecycle = require("../order-lifecycle");
 
 const addresses = require("../shipping-addresses");
 
+const analytics = require("../controllers/analytics.controller");
+
 const router = express.Router();
 
 router.post("/", placeOrder);
 router.get("/admin", lifecycle.listAdminOrders);
+router.get("/admin/analytics", analytics);
 router.get("/addresses", addresses.requireOwner, addresses.list);
 router.post("/addresses", addresses.requireOwner, addresses.save);
 router.put("/addresses/:id", addresses.requireOwner, addresses.save);

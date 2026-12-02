@@ -4,6 +4,7 @@ const { Pool } = require("pg");
 // Every query goes through this — never open ad-hoc connections in routes.
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+  connectionTimeoutMillis: 1500,
 });
 
 pool.on("error", (err) => {

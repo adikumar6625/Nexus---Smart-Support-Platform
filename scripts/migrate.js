@@ -10,12 +10,17 @@ const connectionString = process.env.DATABASE_URL;
 
 if (!connectionString) {
   console.error("\nMissing connection string.\n");
-  console.error('Set DATABASE_URL then run node migrate.js\n');
-  console.error("Paste the EXTERNAL Database URL from your Render Postgres page.");
+  console.error("Set DATABASE_URL then run node migrate.js\n");
+  console.error(
+    "Paste the EXTERNAL Database URL from your Render Postgres page.",
+  );
   process.exit(1);
 }
 
-const sql = readFileSync(join(__dirname, "../services/auth-service/src/config/init.sql"), "utf8");
+const sql = readFileSync(
+  join(__dirname, "../services/auth-service/src/config/init.sql"),
+  "utf8",
+);
 
 async function main() {
   const client = new Client({

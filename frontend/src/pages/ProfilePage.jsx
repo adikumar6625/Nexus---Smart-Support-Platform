@@ -13,12 +13,19 @@ export default function ProfilePage() {
 
   useEffect(() => {
     let active = true;
-    api.getProfile(token).then((account) => {
-      if (!active) return;
-      setProfile(account);
-      setDisplayName((current) => current || account.display_name);
-    }).catch((failure) => { if (active) setError(failure.message); });
-    return () => { active = false; };
+    api
+      .getProfile(token)
+      .then((account) => {
+        if (!active) return;
+        setProfile(account);
+        setDisplayName((current) => current || account.display_name);
+      })
+      .catch((failure) => {
+        if (active) setError(failure.message);
+      });
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   async function saveProfile(event) {
@@ -42,14 +49,31 @@ export default function ProfilePage() {
     <section>
       <h1>Profile</h1>
       <Link to="/addresses">Manage shipping addresses</Link>
-      {error && <p className="error-banner" role="alert">{error}</p>}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       {!profile && !error && <p role="status">Loading profile...</p>}
       {profile && (
-        <form className="card" onSubmit={saveProfile} style={{ display: "grid", gap: 14, maxWidth: 480 }}>
-          <p>{profile.email} ({profile.role})</p>
+        <form
+          className="card"
+          onSubmit={saveProfile}
+          style={{ display: "grid", gap: 14, maxWidth: 480 }}
+        >
+          <p>
+            {profile.email} ({profile.role})
+          </p>
           <label htmlFor="display-name">Display name</label>
-          <input id="display-name" maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
-          <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Saving..." : "Save profile"}</button>
+          <input
+            id="display-name"
+            maxLength={80}
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+          />
+          <button type="submit" className="btn-primary" disabled={saving}>
+            {saving ? "Saving..." : "Save profile"}
+          </button>
           {notice && <p role="status">{notice}</p>}
         </form>
       )}

@@ -23,23 +23,39 @@ async function placeOrder(req, res) {
     if (key && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) {
       return res.status(400).json({ error: "Idempotency-Key must be a UUID." });
     }
-    if (shippingAddressId !== undefined && (typeof shippingAddressId !== "string"
-      || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(shippingAddressId))) {
+    if (
+      shippingAddressId !== undefined &&
+      (typeof shippingAddressId !== "string" ||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
+          shippingAddressId,
+        ))
+    ) {
       return res.status(400).json({ error: "Invalid shipping address ID." });
     }
     const normalized = normalizeOrderItems(items);
     const addressId = shippingAddressId?.toLowerCase();
-    const payload = addressId ? { items: normalized, shippingAddressId: addressId } : normalized;
-    const signature = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+    const payload = addressId
+      ? { items: normalized, shippingAddressId: addressId }
+      : normalized;
+    const signature = createHash("sha256")
+      .update(JSON.stringify(payload))
+      .digest("hex");
     if (key) {
       const previous = await findOrderByKey(userId, key);
       if (previous) return respondWithExistingOrder(res, previous, signature);
     }
 
-    const result = await placeReservedOrder(userId, key || randomUUID(), signature, normalized, addressId);
+    const result = await placeReservedOrder(
+      userId,
+      key || randomUUID(),
+      signature,
+      normalized,
+      addressId,
+    );
     return res.status(result.created ? 201 : 200).json(result.order);
   } catch (err) {
-    if (err instanceof CheckoutError) return res.status(err.status).json({ error: err.message });
+    if (err instanceof CheckoutError)
+      return res.status(err.status).json({ error: err.message });
     console.error("Place order error:", err);
     res.status(500).json({ error: "Could not place order." });
   }
@@ -48,7 +64,10 @@ async function placeOrder(req, res) {
 function respondWithExistingOrder(res, previous, signature) {
   const { request_hash, ...order } = previous;
   if (request_hash !== signature) {
-    return res.status(409).json({ error: "That checkout key was already used for a different cart or address." });
+    return res.status(409).json({
+      error:
+        "That checkout key was already used for a different cart or address.",
+    });
   }
   return res.status(200).json(order);
 }
@@ -56,9 +75,12 @@ function respondWithExistingOrder(res, previous, signature) {
 async function listOrders(req, res) {
   try {
     const userId = getUserId(req);
-    if (!userId) return res.status(401).json({ error: "Missing user identity." });
+    if (!userId)
+      return res.status(401).json({ error: "Missing user identity." });
     if (req.params.userId !== userId) {
-      return res.status(403).json({ error: "You can only view your own orders." });
+      return res
+        .status(403)
+        .json({ error: "You can only view your own orders." });
     }
     const orders = await findOrdersByUser(userId);
     res.json(orders);

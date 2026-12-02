@@ -10,7 +10,9 @@ async function signup(req, res) {
 
     const existing = await findByEmail(email);
     if (existing) {
-      return res.status(409).json({ error: "An account with this email already exists." });
+      return res
+        .status(409)
+        .json({ error: "An account with this email already exists." });
     }
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
@@ -22,10 +24,14 @@ async function signup(req, res) {
     });
   } catch (err) {
     if (err.code === "23505") {
-      return res.status(409).json({ error: "An account with this email already exists." });
+      return res
+        .status(409)
+        .json({ error: "An account with this email already exists." });
     }
     console.error("Signup error:", err);
-    return res.status(500).json({ error: "Something went wrong during signup." });
+    return res
+      .status(500)
+      .json({ error: "Something went wrong during signup." });
   }
 }
 
@@ -47,7 +53,9 @@ async function login(req, res) {
     return await startSession(res, user);
   } catch (err) {
     console.error("Login error:", err);
-    return res.status(500).json({ error: "Something went wrong during login." });
+    return res
+      .status(500)
+      .json({ error: "Something went wrong during login." });
   }
 }
 

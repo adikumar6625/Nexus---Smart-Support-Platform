@@ -1,6 +1,6 @@
 # Nexus API reference
 
-The gateway exposes **22 business method/path pairs and one health endpoint**. Each of the four downstream services has an internal health endpoint, giving **27 Express route definitions across the five apps**. The core routes have been verified through local Docker. Live general Gemini chat depends on configuration.
+The gateway exposes **29 business method/path pairs and two health endpoints**. Each of the four downstream services has internal liveness and readiness endpoints, giving **39 Express route definitions across the five apps**. The core routes have been verified through local Docker. Live general Gemini chat depends on configuration.
 
 Use JSON request bodies and `Authorization: Bearer <access-token>` for protected routes. JSON errors use `{ "error": "message" }`. Gateway responses carry an `x-request-id`.
 
@@ -24,11 +24,18 @@ Use JSON request bodies and `Authorization: Bearer <access-token>` for protected
 | POST /orders/addresses | Customer session | Address | 201, saved address | 400, 401, 500 |
 | PUT /orders/addresses/:id | Address owner | Address | 200, updated address | 400, 401, 404, 500 |
 | DELETE /orders/addresses/:id | Address owner | ? | 204, deleted saved address | 400, 401, 404, 500 |
+| GET /auth/admin/users | Admin | Query: q, page | 200, account page and counts | 400, 401, 403, 429, 500 |
+| PATCH /auth/admin/users/:id/role | Admin | role | 200, updated account | 400, 401, 403, 404, 409, 429, 500 |
+| GET /products/admin/analytics | Admin | ? | 200, catalog count and low-stock summary | 401, 403, 500 |
+| GET /orders/admin/analytics | Admin | ? | 200, totals, status distribution, 30-day trend and product rankings | 401, 403, 500 |
 | GET /orders/admin | Admin | — | 200, up to 100 latest orders | 401, 403, 500 |
 | GET /orders/detail/:id | Owner or admin | — | 200, order and status history | 400, 401, 404, 500 |
 | POST /orders/detail/:id/cancel | Owner or admin | — | 200, cancelled order or 202, cancellation pending | 400, 401, 404, 409, 500 |
 | PATCH /orders/detail/:id/status | Admin | status | 200, updated order with history | 400, 401, 403, 404, 409, 500 |
-| POST /chat/message | Customer session | message, up to 2,000 characters | 200, reply | 400, 401, 429, 503 |
+| POST /chat/message | Customer session | message, optional save and conversationId | 200, reply or saved turn | 400, 401, 404, 409, 429, 503 |
+| GET /chat/conversations | Customer session | ? | 200, up to 50 own conversations | 401, 429, 503 |
+| GET /chat/conversations/:id | Conversation owner | ? | 200, conversation with recent messages | 400, 401, 404, 429, 503 |
+| DELETE /chat/conversations/:id | Conversation owner | ? | 204, deleted | 400, 401, 404, 429, 503 |
 
 For checkout retries, send the same UUID in Idempotency-Key. A different cart with that key receives 409. Login and refresh set a browser session cookie. A proxy connection failure can return 502. Products contain `_id`, `name`, `price`, `description` and `category`. Orders contain `id`, `user_id`, `items`, `status` and `created_at`. Each stored item has `productId`, `quantity`, `name` and `price`. Chat currently supports an exact prompt such as “Where is my order?” for deterministic lookup. The Gemini model receives only general messages, with no direct access to records.
 
@@ -40,3 +47,5 @@ Catalog listing returns { products, total, page, limit } when page or limit is s
 Admin status progresses from pending to processing, shipped, then delivered. Only pending orders can be cancelled. A 202 response means inventory release will be retried and order details can be polled for the final status.
 
 An address requires label, recipient, line1, city, and country. It also accepts line2, region, and postalCode. The web checkout requires a saved address. The API still accepts orders without an address from existing demo clients. Checkout and order details return the captured shipping_address when present.
+
+Set save to true to start saving a conversation or supply an existing conversationId to append. A saved response contains conversation metadata and the new pair of messages. The service retains the last 100 messages in each conversation. Explicit prompts such as Find products or Find products for headphones return current catalog matches without Gemini.
