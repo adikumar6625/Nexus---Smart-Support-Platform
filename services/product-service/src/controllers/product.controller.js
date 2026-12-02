@@ -71,7 +71,19 @@ async function saveProduct(req, res, next) {
   if (!fields) return res.status(400).json({ error: "Provide valid product fields." });
   try {
     if (!req.params.id) return res.status(201).json(await Product.create(fields));
-    const product = await Product.findByIdAndUpdate(req.params.id, fields, { new: true, runValidators: true });
+    const filter = { _id: req.params.id };
+    if (!Object.hasOwn(req.body, "stock")) delete fields.stock;
+    const expectedStock = req.body.expectedStock;
+    if (expectedStock !== undefined) {
+      if (expectedStock !== null && (!Number.isSafeInteger(expectedStock) || expectedStock < 0)) {
+        return res.status(400).json({ error: "Invalid expected stock quantity." });
+      }
+      filter.stock = expectedStock;
+    }
+    const product = await Product.findOneAndUpdate(filter, fields, { new: true, runValidators: true });
+    if (!product && expectedStock !== undefined && await Product.exists({ _id: req.params.id })) {
+      return res.status(409).json({ error: "Stock changed during editing. Reopen the product and try again." });
+    }
     if (!product) return res.status(404).json({ error: "Product not found." });
     return res.json(product);
   } catch (error) {

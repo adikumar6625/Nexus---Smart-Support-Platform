@@ -130,8 +130,13 @@ function ProductForm({ product, token, onSaved }) {
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     const input = { ...fields, price: Number(fields.price), stock: fields.stock === "" ? null : Number(fields.stock) };
     try {
-      if (product._id) await api.updateProduct(product._id, input, token);
-      else await api.createProduct(input, token);
+      if (product._id) {
+        if (input.stock === (product.stock ?? null)) delete input.stock;
+        else input.expectedStock = product.stock ?? null;
+        await api.updateProduct(product._id, input, token);
+      } else {
+        await api.createProduct(input, token);
+      }
       onSaved();
     } catch (failure) {
       setError(failure.message);

@@ -6,12 +6,16 @@ let queriedUser;
 require.cache[modelPath] = {
   exports: {
     findOrderByKey: () => assert.fail("unexpected key lookup"),
-    createOrder: () => assert.fail("unexpected order creation"),
+
     findOrdersByUser: async (userId) => {
       queriedUser = userId;
       return [{ id: "order-1" }];
     },
   },
+};
+
+require.cache[require.resolve("../services/order-service/src/reserved-order")] = {
+  exports: { placeReservedOrder: () => assert.fail("unexpected order creation") },
 };
 
 const { listOrders } = require("../services/order-service/src/controllers/order.controller");

@@ -26,7 +26,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(["/auth/health", "/products/health", "/orders/health", "/chat/health"], (req, res) => {
+app.use(["/auth/health", "/products/health", "/products/internal", "/orders/health", "/chat/health"], (req, res) => {
   res.status(404).json({ error: "Route not found." });
 });
 

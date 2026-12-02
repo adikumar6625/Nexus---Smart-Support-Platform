@@ -30,11 +30,12 @@ jobs:
       - run: npm ci --prefix frontend
       - run: docker compose up -d --build --wait --wait-timeout 120
       - run: node tests/live-smoke.cjs
+      - run: docker compose restart api-gateway
       - name: Verify storefront in Chromium
         run: |
           npm run dev --prefix frontend -- --host localhost --port 5173 --strictPort > /tmp/nexus-vite.log 2>&1 &
           for attempt in {1..30}; do
-            if curl --fail --silent http://localhost:5173/ > /dev/null; then
+            if curl --fail --silent http://localhost:5173/ > /dev/null && curl --fail --silent http://localhost:3000/health > /dev/null; then
               node frontend/tests/storefront.cjs
               exit $?
             fi

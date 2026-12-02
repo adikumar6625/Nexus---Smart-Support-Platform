@@ -14,6 +14,7 @@ function authenticate(req, res, next) {
     const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
     req.user = decoded;
     req.headers["x-user-id"] = decoded.sub;
+    req.headers["x-user-role"] = decoded.role === "admin" ? "admin" : "customer";
     next();
   } catch (err) {
     return res.status(401).json({ error: "Invalid or expired token." });

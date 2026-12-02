@@ -50,7 +50,7 @@ export default function Sidebar() {
         <p style={styles.brandSub}>Smart Support Platform</p>
 
         <nav style={styles.nav}>
-          {navItems.map((item) => (
+          {(user?.role === "admin" ? [...navItems, { to: "/admin/orders", label: "Manage orders" }] : navItems).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

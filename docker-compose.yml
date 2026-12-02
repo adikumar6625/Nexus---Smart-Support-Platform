@@ -17,9 +17,14 @@ services:
 
   mongo:
     image: mongo:7
+    command: ["mongod", "--replSet", "nexus", "--bind_ip_all"]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 })"]
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --eval
+          'try { rs.status() } catch (e) { if (e.code !== 94) throw e; rs.initiate({_id:"nexus",members:[{_id:0,host:"mongo:27017"}]}); } if (!db.hello().isWritablePrimary) quit(1);'
       interval: 5s
       timeout: 3s
       retries: 12
@@ -46,7 +51,7 @@ services:
     restart: unless-stopped
     environment:
       - PORT=4001
-      - SESSION_COOKIE_SECURE=
+      - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-false}
       - DATABASE_URL=postgresql://appuser:apppass@postgres:5432/authdb
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env}
     depends_on:
@@ -58,7 +63,8 @@ services:
     restart: unless-stopped
     environment:
       - PORT=4002
-      - MONGO_URL=mongodb://mongo:27017/products
+      - MONGO_URL=mongodb://mongo:27017/products?replicaSet=nexus
+      - INVENTORY_SERVICE_KEY=${INVENTORY_SERVICE_KEY:-${JWT_SECRET}}
     depends_on:
       mongo:
         condition: service_healthy
@@ -68,6 +74,7 @@ services:
     restart: unless-stopped
     environment:
       - PORT=4003
+      - INVENTORY_SERVICE_KEY=${INVENTORY_SERVICE_KEY:-${JWT_SECRET}}
       - PRODUCT_SERVICE_URL=http://product-service:4002
       - DATABASE_URL=postgresql://appuser:apppass@postgres:5432/authdb
     depends_on:

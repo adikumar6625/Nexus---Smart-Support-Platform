@@ -1,8 +1,9 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
-export default function OrdersPage() {
+export default function OrdersPage({ admin = false }) {
   const { token, user } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -10,18 +11,17 @@ export default function OrdersPage() {
 
   useEffect(() => {
     if (!user?.sub) return;
-    api
-      .getOrders(user.sub, token)
+    (admin ? api.getAdminOrders(token) : api.getOrders(user.sub, token))
       .then((data) => setOrders(Array.isArray(data) ? data : []))
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [user, token]);
+  }, [admin, user, token]);
 
   return (
     <div>
       <header style={{ marginBottom: 32 }}>
         <p className="label-eyebrow">Order Service</p>
-        <h1 style={{ fontSize: 28, marginTop: 6 }}>Your orders</h1>
+        <h1 style={{ fontSize: 28, marginTop: 6 }}>{admin ? "Manage orders" : "Your orders"}</h1>
       </header>
 
       {loading ? (
@@ -48,7 +48,10 @@ export default function OrdersPage() {
                   {new Date(order.created_at).toLocaleDateString()}
                 </p>
               </div>
-              <StatusBadge status={order.status} />
+              <div className="catalog-actions">
+                <StatusBadge status={order.status} />
+                <Link to={"/orders/" + order.id}>View details</Link>
+              </div>
             </div>
           ))}
         </div>

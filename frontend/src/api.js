@@ -17,7 +17,9 @@ async function request(path, { method = "GET", body, token, session, idempotency
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    throw new Error(data.error || `Request failed with status ${res.status}`);
+    const error = new Error(data.error || `Request failed with status ${res.status}`);
+    error.status = res.status;
+    throw error;
   }
   return data;
 }
@@ -45,11 +47,22 @@ export const api = {
   deleteProduct: (id, token) =>
     request("/products/" + id, { method: "DELETE", token }),
 
-  createOrder: (items, token, idempotencyKey) =>
-    request("/orders", { method: "POST", body: { items }, token, idempotencyKey }),
+  createOrder: (items, token, idempotencyKey, shippingAddressId) =>
+    request("/orders", { method: "POST", body: { items, shippingAddressId }, token, idempotencyKey }),
 
   getOrders: (userId, token) =>
     request(`/orders/${userId}`, { token }),
+
+  getAddresses: (token) => request("/orders/addresses", { token }),
+  saveAddress: (id, address, token) => request(id ? "/orders/addresses/" + id : "/orders/addresses",
+    { method: id ? "PUT" : "POST", body: address, token }),
+  deleteAddress: (id, token) => request("/orders/addresses/" + id, { method: "DELETE", token }),
+
+  getOrder: (id, token) => request("/orders/detail/" + id, { token }),
+  getAdminOrders: (token) => request("/orders/admin", { token }),
+  cancelOrder: (id, token) => request("/orders/detail/" + id + "/cancel", { method: "POST", token }),
+  updateOrderStatus: (id, status, token) =>
+    request("/orders/detail/" + id + "/status", { method: "PATCH", token, body: { status } }),
 
   sendChatMessage: (message, token) =>
     request("/chat/message", { method: "POST", body: { message }, token }),

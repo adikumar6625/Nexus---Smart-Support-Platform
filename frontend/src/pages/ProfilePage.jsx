@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -40,6 +41,7 @@ export default function ProfilePage() {
   return (
     <section>
       <h1>Profile</h1>
+      <Link to="/addresses">Manage shipping addresses</Link>
       {error && <p className="error-banner" role="alert">{error}</p>}
       {!profile && !error && <p role="status">Loading profile...</p>}
       {profile && (

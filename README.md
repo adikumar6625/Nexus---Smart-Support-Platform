@@ -8,10 +8,11 @@ Nexus is a React storefront with a Node.js API gateway and four services for acc
 
 - Sign-up, sign-in, rotating refresh cookies, customer profiles, and admin-only product management.
 - Catalog search, category filtering, sorting, and pagination. Admins can manage prices, images, and recorded stock.
-- Cart, demo checkout, and account-scoped order history. Checkout reads prices from the catalog. Concurrent retries with the same request key return one order.
+- Saved shipping addresses, checkout address selection, and account-scoped order history. Checkout captures catalog prices and reserves tracked stock. Concurrent retries with the same request key return one order.
+- Customers can view order items and status history, and cancel pending orders. Admins can advance orders through processing, shipped, and delivered.
 - Support chat can retrieve the signed-in customer's latest order directly. General Gemini chat is optional and requires a server-side key and model.
 
-Checkout creates a pending order without charging a payment. Inventory reservations and persistent chat history are outside the current implementation.
+Checkout creates a pending order without charging a payment. Carrier integration and persistent chat history remain open. Use sample addresses when trying the demo.
 
 ## Application screenshots
 

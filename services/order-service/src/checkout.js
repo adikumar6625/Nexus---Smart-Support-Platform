@@ -23,30 +23,4 @@ function normalizeOrderItems(items) {
   }).sort((first, second) => first.productId.localeCompare(second.productId));
 }
 
-async function resolveOrderItems(items, productServiceUrl, fetchProduct = fetch) {
-  const normalized = normalizeOrderItems(items);
-  if (!productServiceUrl) throw new CheckoutError(503, "Product service is unavailable.");
-  const baseUrl = productServiceUrl.replace(/\/+$/, "");
-  try {
-    return await Promise.all(normalized.map(async ({ productId, quantity }) => {
-      const response = await fetchProduct(`${baseUrl}/${productId}`, {
-        signal: AbortSignal.timeout(3000),
-      });
-      if (response.status === 404) throw new CheckoutError(409, "An item is no longer available.");
-      if (!response.ok) throw new Error("Catalog lookup failed.");
-      const product = await response.json();
-      if (typeof product.name !== "string" || !Number.isFinite(product.price) || product.price < 0) {
-        throw new Error("Invalid catalog data.");
-      }
-      if (Number.isSafeInteger(product.stock) && quantity > product.stock) {
-        throw new CheckoutError(409, "Requested quantity exceeds current catalog stock.");
-      }
-      return { productId, quantity, name: product.name, price: product.price };
-    }));
-  } catch (error) {
-    if (error instanceof CheckoutError) throw error;
-    throw new CheckoutError(503, "Product service is unavailable. Try again shortly.");
-  }
-}
-
-module.exports = { CheckoutError, normalizeOrderItems, resolveOrderItems };
+module.exports = { CheckoutError, normalizeOrderItems };

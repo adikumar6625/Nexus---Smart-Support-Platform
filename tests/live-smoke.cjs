@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 
 const base = process.env.NEXUS_GATEWAY_URL || "http://localhost:3000";
@@ -74,11 +74,24 @@ async function run() {
     method: "POST", token: customerToken, body: { items: [{ productId: product._id, quantity: 5 }] },
   });
   await request("/orders", 401, { method: "POST", body: { items: [] } });
+  const addressInput = { label: "Demo", recipient: "Demo Customer", line1: "123 Sample Street", city: "Sample City", country: "India" };
+  const addressesPath = "/orders/addresses";
+  await request(addressesPath, 401);
+  await request(addressesPath, 400, { method: "POST", token: customerToken, body: { ...addressInput, city: "" } });
+  const shipping = await request(addressesPath, 201, { method: "POST", token: customerToken, body: addressInput });
+  const addressPath = addressesPath + "/" + shipping.id;
+  assert.equal((await request(addressesPath, 200, { token: outsiderToken })).length, 0);
+  await request(addressPath, 404, { method: "PUT", token: outsiderToken, body: addressInput });
+  await request(addressPath, 404, { method: "DELETE", token: outsiderToken });
+  await request("/orders", 404, { method: "POST", token: outsiderToken, body: {
+    items: [{ productId: product._id, quantity: 1 }], shippingAddressId: shipping.id,
+  } });
+
   const checkout = {
     method: "POST",
     token: customerToken,
     idempotencyKey: randomUUID(),
-    body: { items: [{ productId: product._id, quantity: 2, price: 0 }] },
+    body: { items: [{ productId: product._id, quantity: 2, price: 0 }], shippingAddressId: shipping.id },
   };
   const [order, repeat] = await Promise.all([
     request("/orders", [200, 201], checkout),
@@ -88,18 +101,120 @@ async function run() {
   await request("/orders", 409, { ...checkout, body: { items: [{ productId: product._id, quantity: 3 }] } });
   assert.equal(order.items[0].price, product.price);
   assert.equal(order.items[0].quantity, 2);
+  assert.equal((await request(productPath, 200)).stock, 2);
+  const racingCheckout = () => request("/orders", [201, 409], {
+    ...checkout, idempotencyKey: randomUUID(),
+  });
+  const independentOrders = await Promise.all([racingCheckout(), racingCheckout()]);
+  assert.equal(independentOrders.filter((result) => result.id).length, 1);
+  assert.equal((await request(productPath, 200)).stock, 0);
+  await request(productPath, 409, { method: "PUT", token: adminToken, body: { ...updated, expectedStock: 4 } });
+  const metadataOnly = await request(productPath, 200, { method: "PUT", token: adminToken, body });
+  assert.equal(metadataOnly.stock, 0);
   const orders = await request("/orders/" + order.user_id, 200, { token: customerToken });
   assert.equal(orders.filter(({ id }) => id === order.id).length, 1);
   await request("/orders/" + order.user_id, 403, { token: outsiderToken });
   const support = await request("/chat/message", 200, {
     method: "POST", token: customerToken, body: { message: "Where is my order?" },
   });
-  assert.ok(support.reply.includes(order.id));
+  assert.ok(support.reply.includes(independentOrders.find((result) => result.id).id));
   const outsiderSupport = await request("/chat/message", 200, {
     method: "POST", token: outsiderToken, body: { message: "Where is my order?" },
   });
   assert.ok(!outsiderSupport.reply.includes(order.id));
   await request("/products", 201, { method: "POST", token: adminToken, body: { ...body, name: "Demo storefront item" } });
+  const rollbackItem = await request("/products", 201, {
+    method: "POST", token: adminToken, body: { ...body, name: "Rollback verification item", stock: 2 },
+  });
+  const laterMissingId = "ffffffffffffffffffffffff";
+  assert.ok(rollbackItem._id < laterMissingId);
+  await request("/orders", 409, { ...checkout, idempotencyKey: randomUUID(), body: { items: [
+    { productId: rollbackItem._id, quantity: 1 },
+    { productId: laterMissingId, quantity: 1 },
+  ] } });
+  assert.equal((await request("/products/" + rollbackItem._id, 200)).stock, 2);
+  await request("/products/internal/inventory/" + randomUUID(), 404, { method: "PUT", token: adminToken, body: {} });
+  const recoveryId = randomUUID();
+  const recoveryKey = randomUUID();
+  const recoveryItems = JSON.stringify([{ productId: rollbackItem._id, quantity: 1 }]);
+  const recoveryHash = createHash("sha256").update(recoveryItems).digest("hex");
+  const sql = (statement) => execFileSync("docker", ["compose", "exec", "-T", "postgres", "psql",
+    "-v", "ON_ERROR_STOP=1", "-U", "appuser", "-d", "authdb", "-c", statement], { stdio: "pipe" });
+  sql(`INSERT INTO checkout_attempts (id, user_id, idempotency_key, request_hash, items, retry_after)
+       VALUES ('${recoveryId}', '${order.user_id}', '${recoveryKey}', '${recoveryHash}', '${recoveryItems}', NOW() + INTERVAL '10 minutes')`);
+  execFileSync("docker", ["compose", "exec", "-T", "order-service", "node", "-e", `
+    fetch(process.env.PRODUCT_SERVICE_URL + "/internal/inventory/" + process.argv[1], {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Inventory-Key": process.env.INVENTORY_SERVICE_KEY },
+      body: JSON.stringify({ items: JSON.parse(process.argv[2]) }),
+    }).then((response) => { if (!response.ok) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });
+  `, recoveryId, recoveryItems], { stdio: "pipe" });
+  assert.equal((await request("/products/" + rollbackItem._id, 200)).stock, 1);
+  sql(`UPDATE checkout_attempts SET retry_after = NOW() WHERE id = '${recoveryId}'`);
+  let recovered;
+  for (let attempt = 0; attempt < 10 && !recovered; attempt++) {
+    const currentOrders = await request("/orders/" + order.user_id, 200, { token: customerToken });
+    recovered = currentOrders.find((entry) => entry.id === recoveryId);
+    if (!recovered) await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  assert.ok(recovered, "worker recovers a checkout interrupted after the MongoDB commit");
+  assert.equal((await request("/products/" + rollbackItem._id, 200)).stock, 1);
+  const orderDetails = "/orders/detail/" + recoveryId;
+  await request(orderDetails, 404, { token: outsiderToken });
+  await request("/orders/admin", 403, { token: customerToken });
+  assert.ok((await request("/orders/admin", 200, { token: adminToken })).some((entry) => entry.id === recoveryId));
+  await request(orderDetails + "/status", 403, { method: "PATCH", token: customerToken, body: { status: "processing" } });
+  const initial = await request(orderDetails, 200, { token: customerToken });
+  assert.deepEqual(initial.history.map((event) => event.status), ["pending"]);
+
+  // Concurrent cancellations of a tracked reservation should credit stock only once.
+  const cancellations = await Promise.all([1, 2].map(() =>
+    request(orderDetails + "/cancel", 200, { method: "POST", token: customerToken })
+  ));
+  assert.ok(cancellations.every((entry) => entry.status === "cancelled"));
+  assert.deepEqual(cancellations[0].history.map((event) => event.status), ["pending", "cancelling", "cancelled"]);
+  assert.equal((await request("/products/" + rollbackItem._id, 200)).stock, 2);
+
+  const interrupted = await request("/orders", 201, { ...checkout, idempotencyKey: randomUUID(),
+    body: { items: [{ productId: rollbackItem._id, quantity: 1 }] },
+  });
+  sql(`WITH changed AS (
+         UPDATE orders SET status = 'cancelling', cancellation_retry_after = NOW() + INTERVAL '10 minutes'
+         WHERE id = '${interrupted.id}' RETURNING id
+       ) INSERT INTO order_status_events (order_id, status) SELECT id, 'cancelling' FROM changed`);
+  execFileSync("docker", ["compose", "exec", "-T", "order-service", "node", "-e", `
+    fetch(process.env.PRODUCT_SERVICE_URL + "/internal/inventory/" + process.argv[1], {
+      method: "DELETE", headers: { "X-Inventory-Key": process.env.INVENTORY_SERVICE_KEY },
+    }).then((response) => { if (!response.ok) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });
+  `, interrupted.id], { stdio: "pipe" });
+  sql(`UPDATE orders SET cancellation_retry_after = NOW() WHERE id = '${interrupted.id}'`);
+  let resumed;
+  for (let attempt = 0; attempt < 10 && resumed?.status !== "cancelled"; attempt++) {
+    resumed = await request("/orders/detail/" + interrupted.id, 200, { token: customerToken });
+    if (resumed.status !== "cancelled") await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  assert.equal(resumed?.status, "cancelled");
+  assert.equal((await request("/products/" + rollbackItem._id, 200)).stock, 2);
+
+  await request(addressPath, 200, { method: "PUT", token: customerToken, body: { ...addressInput, line1: "456 Updated Street" } });
+  await request(addressPath, 204, { method: "DELETE", token: customerToken });
+  const replay = await request("/orders", 200, checkout);
+  assert.equal(replay.id, order.id);
+  assert.equal(replay.shipping_address.line1, addressInput.line1);
+
+  const advancing = "/orders/detail/" + order.id;
+  const detailsWithAddress = await request(advancing, 200, { token: customerToken });
+  assert.equal(detailsWithAddress.shipping_address.line1, addressInput.line1);
+  await request(advancing, 404, { token: outsiderToken });
+  await request(advancing + "/status", 409, { method: "PATCH", token: adminToken, body: { status: "shipped" } });
+  for (const status of ["processing", "shipped", "delivered"]) {
+    const result = await request(advancing + "/status", 200, { method: "PATCH", token: adminToken, body: { status } });
+    assert.equal(result.status, status);
+  }
+  const delivered = await request(advancing, 200, { token: customerToken });
+  assert.deepEqual(delivered.history.map((event) => event.status), ["pending", "processing", "shipped", "delivered"]);
+  await request(advancing + "/cancel", 409, { method: "POST", token: customerToken });
+  await request("/products/" + rollbackItem._id, 204, { method: "DELETE", token: adminToken });
   await request(productPath, 204, { method: "DELETE", token: adminToken });
   await request(productPath, 404);
   const savedOrder = await request("/orders/" + order.user_id, 200, { token: customerToken });
@@ -118,7 +233,7 @@ async function run() {
     method: "POST", token: customerToken, body: { message: "Give me one tip for picking headphones." },
   });
   console.log(gemini.reply ? "Live Gemini response verified." : "General Gemini chat unavailable: " + gemini.error);
-  console.log("Gateway, registration, admin catalog, checkout, order ownership, support and session rotation passed.");
+  console.log("Gateway, registration, admin catalog, checkout, order ownership, address isolation and snapshots, status transitions, cancellation recovery, support and session rotation passed.");
 }
 
 run().catch((error) => {

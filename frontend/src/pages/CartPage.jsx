@@ -1,31 +1,61 @@
-import { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { api } from "../api.js";
 
 export default function CartPage() {
   const { items, updateQuantity, removeItem, clearCart, totalPrice } = useCart();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const navigate = useNavigate();
   const attempt = useRef(null);
+  const attemptStorageKey = "nexus-checkout:" + user.sub;
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
+  const [addresses, setAddresses] = useState(null);
+  const [addressId, setAddressId] = useState("");
+  const [addressError, setAddressError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api.getAddresses(token).then((saved) => {
+      if (active) setAddresses(saved);
+    }).catch((failure) => {
+      if (active) setAddressError(failure.message);
+    });
+    return () => { active = false; };
+  }, [token]);
+
   async function handleCheckout() {
-    if (placing) return;
-    const cart = JSON.stringify(items);
+    if (placing || !addresses?.some((address) => address.id === addressId)) return;
+    const cart = JSON.stringify({ addressId, items: items.map(({ productId, quantity }) => ({ productId, quantity }))
+      .sort((first, second) => first.productId.localeCompare(second.productId)) });
+    if (!attempt.current) {
+      try {
+        attempt.current = JSON.parse(sessionStorage.getItem(attemptStorageKey));
+      } catch {
+        // Checkout can still retry within this page when storage is unavailable.
+      }
+    }
     if (attempt.current?.cart !== cart) {
       attempt.current = { cart, key: crypto.randomUUID() };
+      try { sessionStorage.setItem(attemptStorageKey, JSON.stringify(attempt.current)); } catch {}
     }
     setError("");
     setPlacing(true);
     try {
-      const order = await api.createOrder(items, token, attempt.current.key);
+      const order = await api.createOrder(items, token, attempt.current.key, addressId);
+      attempt.current = null;
+      try { sessionStorage.removeItem(attemptStorageKey); } catch {}
       setConfirmedOrder(order);
       clearCart();
     } catch (err) {
+      if (err.status === 409) {
+        attempt.current = null;
+        try { sessionStorage.removeItem(attemptStorageKey); } catch {}
+      }
       setError(err.message);
     } finally {
       setPlacing(false);
@@ -96,8 +126,17 @@ export default function CartPage() {
               <p className="label-eyebrow">Total</p>
               <p style={{ fontFamily: "var(--font-mono)", fontSize: 22, color: "var(--navy)", marginTop: 4 }}>${totalPrice.toFixed(2)}</p>
             </div>
-            <p style={{ fontSize: 13, color: "var(--ink-muted)" }}>Demo checkout. No payment is collected.</p>
-            <button className="btn-accent" onClick={handleCheckout} disabled={placing}>
+            <div>
+              <label htmlFor="checkout-address">Shipping address</label>
+              <select id="checkout-address" value={addressId} onChange={(event) => setAddressId(event.target.value)} disabled={placing || !addresses?.length}>
+                <option value="">Select a saved address</option>
+                {addresses?.map((address) => <option key={address.id} value={address.id}>{address.label} - {address.city}</option>)}
+              </select>
+              <div><Link to="/addresses">Manage shipping addresses</Link></div>
+              {addressError && <p role="alert">{addressError}</p>}
+              <p style={{ fontSize: 13, color: "var(--ink-muted)" }}>Demo checkout. No payment is collected.</p>
+            </div>
+            <button className="btn-accent" onClick={handleCheckout} disabled={placing || !addresses?.some((address) => address.id === addressId)}>
               {placing ? "Placing order…" : "Checkout"}
             </button>
           </div>
