@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   postgres:
     image: postgres:16-alpine
@@ -8,17 +6,23 @@ services:
       POSTGRES_USER: appuser
       POSTGRES_PASSWORD: apppass
       POSTGRES_DB: authdb
-    ports:
-      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d authdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./services/auth-service/src/config/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./services/auth-service/src/config/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
 
   mongo:
     image: mongo:7
     restart: unless-stopped
-    ports:
-      - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 })"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     volumes:
       - mongodata:/data/db
 
@@ -28,60 +32,58 @@ services:
     ports:
       - "3000:3000"
     environment:
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
       - AUTH_SERVICE_URL=http://auth-service:4001
       - PRODUCT_SERVICE_URL=http://product-service:4002
       - ORDER_SERVICE_URL=http://order-service:4003
       - AI_CHAT_SERVICE_URL=http://ai-chat-service:4004
-      - JWT_SECRET=${JWT_SECRET}
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env}
     depends_on:
       - auth-service
 
   auth-service:
     build: ./services/auth-service
     restart: unless-stopped
-    ports:
-      - "4001:4001"
     environment:
       - PORT=4001
       - DATABASE_URL=postgresql://appuser:apppass@postgres:5432/authdb
-      - JWT_SECRET=${JWT_SECRET}
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env}
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
   product-service:
     build: ./services/product-service
     restart: unless-stopped
-    ports:
-      - "4002:4002"
     environment:
       - PORT=4002
       - MONGO_URL=mongodb://mongo:27017/products
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
 
   order-service:
     build: ./services/order-service
     restart: unless-stopped
-    ports:
-      - "4003:4003"
     environment:
       - PORT=4003
+      - PRODUCT_SERVICE_URL=http://product-service:4002
       - DATABASE_URL=postgresql://appuser:apppass@postgres:5432/authdb
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
   ai-chat-service:
     build: ./services/ai-chat-service
     restart: unless-stopped
-    ports:
-      - "4004:4004"
     environment:
       - PORT=4004
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-}
       - PRODUCT_SERVICE_URL=http://product-service:4002
       - ORDER_SERVICE_URL=http://order-service:4003
     depends_on:
-      - mongo
+      - order-service
 
 volumes:
   pgdata:

@@ -1,0 +1,17 @@
+name: Nexus checks
+on: [push, pull_request]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/checkout.test.cjs tests/order-access.test.cjs tests/chat.test.cjs tests/rate-limit.test.cjs
+      - run: npm ci --prefix frontend
+      - run: npm run build --prefix frontend
+      - run: docker compose config --quiet
+        env:
+          JWT_SECRET: ci-config-check-only

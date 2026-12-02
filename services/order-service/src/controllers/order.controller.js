@@ -1,3 +1,4 @@
+const { resolveOrderItems, CheckoutError } = require("../checkout");
 const { createOrder, findOrdersByUser } = require("../models/order.model");
 
 // The Gateway already verified the JWT and attaches the real user id in
@@ -20,9 +21,11 @@ async function placeOrder(req, res) {
       return res.status(400).json({ error: "items must be a non-empty array." });
     }
 
-    const order = await createOrder(userId, items);
+    const pricedItems = await resolveOrderItems(items, process.env.PRODUCT_SERVICE_URL);
+    const order = await createOrder(userId, pricedItems);
     res.status(201).json(order);
   } catch (err) {
+    if (err instanceof CheckoutError) return res.status(err.status).json({ error: err.message });
     console.error("Place order error:", err);
     res.status(500).json({ error: "Could not place order." });
   }
@@ -30,7 +33,11 @@ async function placeOrder(req, res) {
 
 async function listOrders(req, res) {
   try {
-    const { userId } = req.params;
+    const userId = getUserId(req);
+    if (!userId) return res.status(401).json({ error: "Missing user identity." });
+    if (req.params.userId !== userId) {
+      return res.status(403).json({ error: "You can only view your own orders." });
+    }
     const orders = await findOrdersByUser(userId);
     res.json(orders);
   } catch (err) {

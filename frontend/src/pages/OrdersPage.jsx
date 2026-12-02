@@ -28,18 +28,12 @@ export default function OrdersPage() {
         <p style={{ color: "var(--ink-muted)" }}>Loading orders…</p>
       ) : error ? (
         <div className="card" style={{ padding: "32px 24px" }}>
-          <p style={{ fontSize: 14, color: "var(--ink-muted)", lineHeight: 1.6 }}>
-            The Order Service doesn't have real endpoints built yet — this page is
-            already wired up to call <code style={codeStyle}>GET /orders/:userId</code>,
-            it just needs the backend route implemented (see the project README's
-            build order). Once that's done, this page will work with zero changes.
-          </p>
+          <p role="alert">{error}</p>
         </div>
       ) : orders.length === 0 ? (
         <div className="card" style={{ textAlign: "center", padding: "48px 24px" }}>
           <p style={{ color: "var(--ink-muted)", fontSize: 14 }}>
-            No orders yet. Once you place one, it'll show up here — and the AI
-            Chat Service will be able to answer questions about it.
+            No orders yet. Your orders will appear here after checkout.
           </p>
         </div>
       ) : (
@@ -80,11 +74,3 @@ function StatusBadge({ status }) {
     </span>
   );
 }
-
-const codeStyle = {
-  background: "var(--surface-sunken)",
-  padding: "2px 6px",
-  borderRadius: 4,
-  fontFamily: "var(--font-mono)",
-  fontSize: 12.5,
-};

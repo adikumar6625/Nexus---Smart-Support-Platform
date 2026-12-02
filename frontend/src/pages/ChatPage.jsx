@@ -5,7 +5,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 export default function ChatPage() {
   const { token } = useAuth();
   const [messages, setMessages] = useState([
-    { role: "assistant", content: "Hi! I'm your AI support assistant. Ask me anything about our products or your orders." },
+    { role: "assistant", content: "Hi! Ask me for shopping advice or check the status of your latest order." },
   ]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -16,11 +16,15 @@ export default function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending]);
 
-  async function handleSend(e) {
+  function handleSend(e) {
     e.preventDefault();
-    if (!input.trim() || sending) return;
+    sendMessage(input);
+  }
 
-    const userMessage = { role: "user", content: input };
+  async function sendMessage(message) {
+    if (!message.trim() || sending) return;
+
+    const userMessage = { role: "user", content: message.trim() };
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setError("");
@@ -39,7 +43,7 @@ export default function ChatPage() {
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 80px)" }}>
       <header style={{ marginBottom: 20 }}>
-        <p className="label-eyebrow">AI Chat Service · Claude API</p>
+        <p className="label-eyebrow">Nexus support</p>
         <h1 style={{ fontSize: 28, marginTop: 6 }}>Support assistant</h1>
       </header>
 
@@ -56,9 +60,16 @@ export default function ChatPage() {
           <div className="error-banner" style={{ margin: "0 24px 12px" }}>{error}</div>
         )}
 
+        <div style={{ padding: "0 16px 12px" }}>
+          <button className="btn-ghost" type="button" disabled={sending} onClick={() => sendMessage("Where is my order?")}>
+            Where is my order?
+          </button>
+        </div>
         <form onSubmit={handleSend} style={{ display: "flex", gap: 10, padding: 16, borderTop: "1px solid var(--border)" }}>
           <input
             placeholder="Ask about an order, a product, anything…"
+            aria-label="Message to Nexus support"
+            maxLength={2000}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={sending}

@@ -1,69 +1,37 @@
-# Smart Support Platform — AI-Integrated Microservices
+# Nexus | Smart Support Platform
 
-Portfolio project: Node.js microservices architecture with an LLM-powered
-AI Chat Service (Claude API) using function calling + RAG.
+Nexus combines an online catalog, checkout and customer support in one React application. It demonstrates a five-service Express architecture, JWT-based access control, PostgreSQL, MongoDB and a backend Gemini adapter.
 
-## Project structure
-
+```mermaid
+flowchart LR
+  UI[React] --> G[API Gateway]
+  G --> A[Auth]
+  G --> P[Product]
+  G --> O[Order]
+  G --> C[AI Chat]
+  O --> P
+  C --> O
+  C --> Gemini
+  A --> SQL[(PostgreSQL)]
+  O --> SQL
+  P --> M[(MongoDB)]
 ```
-microservices-ai-project/
-├── docker-compose.yml
-├── .env.example
-├── api-gateway/            # Entry point, routes to services, JWT check
-├── services/
-│   ├── auth-service/       # ✅ fully working — signup/login/JWT
-│   ├── product-service/    # ✅ fully working — list/create products (MongoDB)
-│   ├── order-service/      # 🚧 stub — build next
-│   └── ai-chat-service/    # ✅ fully working — basic Claude API chat
-└── frontend/               # ✅ React app — login, products, orders, chat
-```
 
-## Status
+Auth issues access tokens and distinguishes administrator and customer accounts. Products can be listed publicly via the API. Administrators can add products. Checkout stores server-priced line items, and customers can read their own order history. The exact chat prompt **Where is my order?** reads the latest order through the Order service. General Gemini chat needs credentials and a model name.
 
-| Service        | Status                  |
-|----------------|--------------------------|
-| Auth Service   | Working (signup, login, JWT, bcrypt, Postgres) |
-| API Gateway    | Working (routes to all services, JWT check) |
-| Product Service| Working (list/create products, MongoDB) |
-| Order Service  | Stub — health check only, build next |
-| AI Chat Service| Working (basic Claude API chat — no function calling yet) |
-| Frontend       | Working (React — login, products, orders UI, chat) |
+## Local setup
 
-## Quick start (Auth Service + Gateway only, for now)
+1. Use Node 20+ and Docker with the engine running.
+2. Copy `.env.example` to `.env` and set a long, random `JWT_SECRET`. Set `GEMINI_API_KEY` and `GEMINI_MODEL` if testing general chat.
+3. Run `docker compose up --build`.
+4. If reusing an existing PostgreSQL volume, run the migration described in DEPLOYMENT.md before logging in.
+5. Run `npm ci --prefix frontend` and `npm run dev --prefix frontend`. Open the Vite URL.
+6. Register a demo user and promote that account locally with the documented SQL command. Sign in again, add a product, then demo the product-to-order flow with a separate customer. You can also set NEXUS_ADMIN_TOKEN to the local admin token and run `node scripts/seed-products.cjs`.
 
-1. Copy env file:
-   ```
-   cp .env.example .env
-   ```
-2. Start everything with Docker:
-   ```
-   docker compose up --build
-   ```
-3. Test the Gateway → Auth Service flow:
-   ```
-   curl -X POST http://localhost:3000/auth/signup \
-     -H "Content-Type: application/json" \
-     -d '{"email":"test@example.com","password":"password123"}'
+The gateway is on port 3000. The frontend defaults to that URL. Set `VITE_GATEWAY_URL` for other environments and set `FRONTEND_URL` to the exact browser origin.
 
-   curl -X POST http://localhost:3000/auth/login \
-     -H "Content-Type: application/json" \
-     -d '{"email":"test@example.com","password":"password123"}'
-   ```
-   Login should return a JWT. Save it — the next services you build will
-   require it in an `Authorization: Bearer <token>` header.
+`frontend/` contains the Vite app. `api-gateway/` and `services/` contain the backend. `scripts/` holds the database migration, and `tests/` holds checkout, authorization and chat regression tests.
 
-## Build order (see the full report for rationale)
+[Architecture](ARCHITECTURE.md) · [API](API_DOCUMENTATION.md) · [Deployment](DEPLOYMENT.md) · [Security](SECURITY.md) · [Testing](TESTING.md) · [Project checklist](PROJECT_CHECKLIST.md)
 
-1. ~~Auth Service + Gateway~~ ✅ done — start here, run it, understand it
-2. Product Service — copy the Auth Service's folder structure, swap Postgres
-   for MongoDB, build simple CRUD
-3. AI Chat Service — start with a single `/chat/message` endpoint that just
-   calls the Claude API and returns a reply (no tools yet)
-4. Order Service — once this exists, go back to AI Chat Service and add
-   function calling so it can query order status
-5. Wire up RabbitMQ/Redis for async events (order.created → AI service)
-6. Add streaming (SSE) to the chat endpoint
-
-Each numbered step is meant to be a separate working milestone you can
-commit to git individually — that commit history is itself good portfolio
-evidence of how you built this incrementally.
+**Current scope.** Demo checkout creates a pending order without collecting payment. Inventory reservations, duplicate-order protection, refresh sessions, chat conversation history, UI overhaul and live hosting are pending. See the checklist for details.

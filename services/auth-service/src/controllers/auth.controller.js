@@ -22,6 +22,9 @@ async function signup(req, res) {
       user: { id: user.id, email: user.email, createdAt: user.created_at },
     });
   } catch (err) {
+    if (err.code === "23505") {
+      return res.status(409).json({ error: "An account with this email already exists." });
+    }
     console.error("Signup error:", err);
     return res.status(500).json({ error: "Something went wrong during signup." });
   }
@@ -43,7 +46,7 @@ async function login(req, res) {
     }
 
     const token = jwt.sign(
-      { sub: user.id, email: user.email },
+      { sub: user.id, email: user.email, role: user.role },
       process.env.JWT_SECRET,
       { expiresIn: TOKEN_EXPIRY }
     );

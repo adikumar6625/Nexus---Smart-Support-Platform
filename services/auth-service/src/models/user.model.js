@@ -2,7 +2,7 @@ const pool = require("../config/db");
 
 async function findByEmail(email) {
   const result = await pool.query(
-    "SELECT id, email, password_hash, created_at FROM users WHERE email = $1",
+    "SELECT id, email, password_hash, role, created_at FROM users WHERE email = $1",
     [email]
   );
   return result.rows[0] || null;

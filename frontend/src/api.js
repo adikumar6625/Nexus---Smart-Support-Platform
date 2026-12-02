@@ -1,6 +1,6 @@
 // Every request from the frontend goes through the API Gateway on port 3000,
 // never directly to a microservice. This mirrors how the real system works.
-const GATEWAY_URL = "http://localhost:3000";
+const GATEWAY_URL = (import.meta.env.VITE_GATEWAY_URL || "http://localhost:3000").replace(/\/+$/, "");
 
 async function request(path, { method = "GET", body, token } = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -31,6 +31,9 @@ export const api = {
 
   createProduct: (product, token) =>
     request("/products", { method: "POST", body: product, token }),
+
+  createOrder: (items, token) =>
+    request("/orders", { method: "POST", body: { items }, token }),
 
   getOrders: (userId, token) =>
     request(`/orders/${userId}`, { token }),
