@@ -1,252 +1,156 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
-import { useCart } from "../context/CartContext";
+import { useCart } from "../context/CartContext.jsx";
+
+const initialFilters = { q: "", category: "", sort: "newest", page: 1 };
+const pageSize = 12;
 
 export default function ProductsPage() {
   const { token, user } = useAuth();
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [showForm, setShowForm] = useState(false);
   const { addItem } = useCart();
+  const admin = user?.role === "admin";
+  const [filters, setFilters] = useState(initialFilters);
+  const [results, setResults] = useState({ products: [], total: 0 });
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [editor, setEditor] = useState(null);
+  const [deleting, setDeleting] = useState(null);
 
-  function loadProducts() {
+  useEffect(() => {
+    let active = true;
     setLoading(true);
-    api
-      .getProducts()
-      .then(setProducts)
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+    setError("");
+    api.getProducts({ ...filters, limit: pageSize }).then((result) => {
+      if (active) setResults(result);
+    }).catch((failure) => {
+      if (active) setError(failure.message);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [filters, revision]);
+
+  function applySearch(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setFilters({ q: fields.get("q").trim(), category: fields.get("category").trim(), sort: fields.get("sort"), page: 1 });
   }
 
-  useEffect(loadProducts, []);
+  async function remove(product) {
+    if (!window.confirm(`Delete "${product.name}" from the catalog?`)) return;
+    setError("");
+    setNotice("");
+    setDeleting(product._id);
+    try {
+      await api.deleteProduct(product._id, token);
+      if (editor?._id === product._id) setEditor(null);
+      setNotice("Product removed.");
+      if (results.products.length === 1 && filters.page > 1) {
+        setFilters({ ...filters, page: filters.page - 1 });
+      } else {
+        setRevision((current) => current + 1);
+      }
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setDeleting(null);
+    }
+  }
 
   return (
-    <div>
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          marginBottom: 32,
-        }}
-      >
-        <div>
-          <p className="label-eyebrow">Product Service</p>
-          <h1 style={{ fontSize: 28, marginTop: 6 }}>Catalog</h1>
-        </div>
-        {user?.role === "admin" && (        <button
-          className="btn-accent"
-          onClick={() => setShowForm((s) => !s)}
-        >
-          {showForm ? "Cancel" : "+ Add product"}
-        </button>)}
+    <section aria-labelledby="catalog-title">
+      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+        <h1 id="catalog-title">Catalog</h1>
+        {admin && <button className="btn-accent" onClick={() => setEditor(editor ? null : {})}>{editor ? "Cancel" : "Add product"}</button>}
       </header>
+      {admin && editor && <ProductForm key={editor._id ?? "new"} product={editor} token={token} onSaved={() => {
+        setEditor(null);
+        setNotice("Product saved.");
+        setRevision((current) => current + 1);
+      }} />}
 
-      {user?.role === "admin" && showForm && (
-        <NewProductForm
-          token={token}
-          onCreated={() => {
-            setShowForm(false);
-            loadProducts();
-          }}
-        />
+      <form className="catalog-filters" onSubmit={applySearch}>
+        <label>Search products<input name="q" maxLength={80} type="search" /></label>
+        <label>Category<input name="category" maxLength={80} placeholder="Any category" /></label>
+        <label>Sort by<select name="sort">
+          <option value="newest">Newest</option>
+          <option value="price_asc">Price: low to high</option>
+          <option value="price_desc">Price: high to low</option>
+        </select></label>
+        <button type="submit" className="btn-ghost">Apply filters</button>
+      </form>
+
+      {error && <p className="error-banner" role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {loading ? <p role="status">Loading products...</p> : (
+        <>
+          {!results.products.length && !error && <p>No products match your filters.</p>}
+          <div className="catalog-grid">
+            {results.products.map((product) => (
+              <article className="card catalog-product" key={product._id}>
+                {product.imageUrl && <img src={product.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+                <p className="label-eyebrow">{product.category}</p>
+                <h2>{product.name}</h2>
+                <p>{product.description}</p>
+                <p className="catalog-price">${Number(product.price).toFixed(2)}</p>
+                <button className="btn-primary" disabled={product.stock === 0} onClick={() => {
+                  addItem(product);
+                  setNotice(product.name + " added to cart.");
+                }}>{product.stock === 0 ? "Out of stock" : "Add to cart"}</button>
+                {admin && <div className="catalog-actions">
+                  <span>{product.stock == null ? "Stock not tracked" : product.stock + " in stock"}</span>
+                  <button className="btn-ghost" onClick={() => setEditor(product)}>Edit</button>
+                  <button className="btn-ghost" disabled={deleting !== null} onClick={() => remove(product)}>Delete</button>
+                </div>}
+              </article>
+            ))}
+          </div>
+          {results.total > pageSize && <nav className="catalog-actions" aria-label="Catalog pages">
+            <button className="btn-ghost" disabled={filters.page === 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button>
+            <span>Page {filters.page} of {Math.ceil(results.total / pageSize)}</span>
+            <button className="btn-ghost" disabled={filters.page * pageSize >= results.total || filters.page >= 1000} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button>
+          </nav>}
+        </>
       )}
-
-      {error && (
-        <div className="error-banner" style={{ marginBottom: 20 }}>
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <p style={{ color: "var(--ink-muted)" }}>Loading products…</p>
-      ) : products.length === 0 ? (
-        <EmptyState />
-      ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-            gap: 16,
-          }}
-        >
-          {products.map((p) => (
-            <div
-              className="card"
-              key={p._id}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-              }}
-            >
-              <p className="label-eyebrow">{p.category}</p>
-
-              <h3
-                style={{
-                  fontSize: 16,
-                  marginTop: 8,
-                  marginBottom: 6,
-                }}
-              >
-                {p.name}
-              </h3>
-
-              <p
-                style={{
-                  fontSize: 13,
-                  color: "var(--ink-muted)",
-                  marginBottom: 16,
-                  lineHeight: 1.5,
-                }}
-              >
-                {p.description}
-              </p>
-
-              <p
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: 16,
-                  color: "var(--navy)",
-                  marginBottom: 16,
-                }}
-              >
-                ${Number(p.price).toFixed(2)}
-              </p>
-
-              <button
-                className="btn-primary"
-                onClick={() => addItem(p)}
-                style={{ marginTop: "auto" }}
-              >
-                Add to cart
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    </section>
   );
 }
 
-function NewProductForm({ token, onCreated }) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [price, setPrice] = useState("");
-  const [category, setCategory] = useState("general");
-  const [error, setError] = useState("");
+function ProductForm({ product, token, onSaved }) {
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError("");
+  async function save(event) {
+    event.preventDefault();
     setSaving(true);
-
+    setError("");
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    const input = { ...fields, price: Number(fields.price), stock: fields.stock === "" ? null : Number(fields.stock) };
     try {
-      await api.createProduct(
-        {
-          name,
-          description,
-          price: Number(price),
-          category,
-        },
-        token
-      );
-
-      onCreated();
-    } catch (err) {
-      setError(err.message);
+      if (product._id) await api.updateProduct(product._id, input, token);
+      else await api.createProduct(input, token);
+      onSaved();
+    } catch (failure) {
+      setError(failure.message);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="card"
-      style={{
-        marginBottom: 28,
-        display: "grid",
-        gap: 12,
-        gridTemplateColumns: "1fr 1fr",
-      }}
-    >
-      {error && (
-        <div
-          className="error-banner"
-          style={{ gridColumn: "1 / -1" }}
-        >
-          {error}
-        </div>
-      )}
-
-      <input
-        placeholder="Product name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        required
-      />
-
-      <input
-        placeholder="Category"
-        value={category}
-        onChange={(e) => setCategory(e.target.value)}
-      />
-
-      <input
-        placeholder="Price"
-        type="number"
-        step="0.01"
-        value={price}
-        onChange={(e) => setPrice(e.target.value)}
-        required
-      />
-
-      <div />
-
-      <textarea
-        placeholder="Description"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        rows={2}
-        style={{ gridColumn: "1 / -1" }}
-      />
-
-      <button
-        className="btn-primary"
-        type="submit"
-        disabled={saving}
-        style={{
-          gridColumn: "1 / -1",
-          justifySelf: "start",
-        }}
-      >
-        {saving ? "Saving…" : "Save product"}
-      </button>
+    <form className="card catalog-editor" onSubmit={save}>
+      <h2>{product._id ? "Edit product" : "New product"}</h2>
+      {error && <p className="error-banner" role="alert">{error}</p>}
+      <label>Product name<input name="name" required maxLength={120} defaultValue={product.name} /></label>
+      <label>Category<input name="category" maxLength={80} defaultValue={product.category ?? "general"} /></label>
+      <label>Price<input name="price" type="number" required min="0" step="0.01" defaultValue={product.price} /></label>
+      <label>Stock quantity<input name="stock" type="number" min="0" step="1" defaultValue={product.stock ?? ""} /></label>
+      <label>Image URL<input name="imageUrl" type="url" maxLength={2048} placeholder="https://" defaultValue={product.imageUrl} /></label>
+      <label>Description<textarea name="description" maxLength={2000} defaultValue={product.description} /></label>
+      <button className="btn-primary" disabled={saving}>{saving ? "Saving..." : "Save product"}</button>
     </form>
-  );
-}
-
-function EmptyState() {
-  return (
-    <div
-      className="card"
-      style={{
-        textAlign: "center",
-        padding: "48px 24px",
-      }}
-    >
-      <p
-        style={{
-          color: "var(--ink-muted)",
-          fontSize: 14,
-        }}
-      >
-        No products yet. Add your first one to see it appear here — and
-        later, the AI Chat Service will be able to reference it too.
-      </p>
-    </div>
   );
 }

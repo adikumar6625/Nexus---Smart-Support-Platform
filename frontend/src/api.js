@@ -35,10 +35,15 @@ export const api = {
   updateProfile: (displayName, token) =>
     request("/auth/profile", { method: "PATCH", token, body: { displayName } }),
 
-  getProducts: () => request("/products"),
+  getProducts: (filters) => request(filters ? "/products?" + new URLSearchParams(filters) : "/products"),
 
   createProduct: (product, token) =>
     request("/products", { method: "POST", body: product, token }),
+
+  updateProduct: (id, product, token) =>
+    request("/products/" + id, { method: "PUT", body: product, token }),
+  deleteProduct: (id, token) =>
+    request("/products/" + id, { method: "DELETE", token }),
 
   createOrder: (items, token, idempotencyKey) =>
     request("/orders", { method: "POST", body: { items }, token, idempotencyKey }),

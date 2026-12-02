@@ -38,6 +38,9 @@ async function resolveOrderItems(items, productServiceUrl, fetchProduct = fetch)
       if (typeof product.name !== "string" || !Number.isFinite(product.price) || product.price < 0) {
         throw new Error("Invalid catalog data.");
       }
+      if (Number.isSafeInteger(product.stock) && quantity > product.stock) {
+        throw new CheckoutError(409, "Requested quantity exceeds current catalog stock.");
+      }
       return { productId, quantity, name: product.name, price: product.price };
     }));
   } catch (error) {

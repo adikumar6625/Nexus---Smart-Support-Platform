@@ -58,6 +58,21 @@ async function run() {
   await request("/products/" + product._id, 200);
   assert.ok((await request("/products", 200)).some(({ _id }) => _id === product._id));
 
+  const productPath = "/products/" + product._id;
+  const updated = { ...body, stock: 4, imageUrl: "https://example.test/headphones.png" };
+  await request(productPath, 403, { method: "PUT", token: customerToken, body: updated });
+  await request(productPath, 401, { method: "DELETE" });
+  await request(productPath, 400, { method: "PUT", token: adminToken, body: { ...updated, stock: -1 } });
+  const edited = await request(productPath, 200, { method: "PUT", token: adminToken, body: updated });
+  assert.equal(edited.stock, 4);
+  const options = new URLSearchParams({ q: tag, category: "Audio", page: 1, limit: 1, sort: "price_asc" });
+  const filtered = await request("/products?" + options, 200);
+  assert.equal(filtered.total, 1);
+  assert.equal(filtered.products[0]._id, product._id);
+  await request("/products?sort=__proto__", 400);
+  await request("/orders", 409, {
+    method: "POST", token: customerToken, body: { items: [{ productId: product._id, quantity: 5 }] },
+  });
   await request("/orders", 401, { method: "POST", body: { items: [] } });
   const checkout = {
     method: "POST",
@@ -84,6 +99,11 @@ async function run() {
     method: "POST", token: outsiderToken, body: { message: "Where is my order?" },
   });
   assert.ok(!outsiderSupport.reply.includes(order.id));
+  await request("/products", 201, { method: "POST", token: adminToken, body: { ...body, name: "Demo storefront item" } });
+  await request(productPath, 204, { method: "DELETE", token: adminToken });
+  await request(productPath, 404);
+  const savedOrder = await request("/orders/" + order.user_id, 200, { token: customerToken });
+  assert.ok(savedOrder.some((entry) => entry.id === order.id && entry.items[0].name === product.name));
   const session = await request("/auth/login", 200, { method: "POST", body: customer, captureCookie: true });
   assert.match(session.cookie, /HttpOnly/i);
   const oldCookie = session.cookie.split(";")[0];

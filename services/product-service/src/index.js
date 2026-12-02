@@ -9,6 +9,13 @@ app.use(express.json());
 app.get("/health", (req, res) => res.json({ status: "ok", service: "product-service" }));
 app.use("/", productRoutes);
 
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error.type === "entity.parse.failed") return res.status(400).json({ error: "Invalid JSON body." });
+  console.error("Product service error", req.headers["x-request-id"], error.name);
+  return res.status(500).json({ error: "Product service request failed." });
+});
+
 const PORT = process.env.PORT || 4002;
 
 mongoose

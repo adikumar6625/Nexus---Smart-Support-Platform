@@ -67,7 +67,7 @@ app.use(
 app.use(
   "/products",
   (req, res, next) => {
-    if (req.method !== "POST") return next();
+    if (req.method === "GET" || req.method === "HEAD") return next();
     authenticate(req, res, () => {
       if (req.user.role !== "admin") return res.status(403).json({ error: "Administrator access required." });
       next();

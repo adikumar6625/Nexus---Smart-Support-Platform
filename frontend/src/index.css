@@ -151,3 +151,27 @@ input:focus, textarea:focus {
   border-radius: var(--radius-sm);
   font-size: 13px;
 }
+
+.catalog-filters,
+.catalog-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 24px;
+}
+
+.catalog-editor h2,
+.catalog-editor [role="alert"] { grid-column: 1 / -1; }
+
+.catalog-filters label,
+.catalog-editor label { display: grid; gap: 6px; font-size: 13px; }
+.catalog-filters select { padding: 8px; font: inherit; }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 16px; }
+.catalog-product { display: flex; flex-direction: column; gap: 10px; }
+.catalog-product h2 { font-size: 17px; }
+.catalog-product p { overflow-wrap: anywhere; }
+.catalog-product img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
+.catalog-product > .btn-primary { margin-top: auto; }
+.catalog-price { font-family: var(--font-mono); }
+.catalog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }
