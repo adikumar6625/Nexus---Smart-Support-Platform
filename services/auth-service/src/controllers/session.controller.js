@@ -8,7 +8,7 @@ const cookieOptions = {
   httpOnly: true,
   secure: process.env.SESSION_COOKIE_SECURE === "true",
   sameSite: "lax",
-  path: "/auth",
+  path: process.env.SESSION_COOKIE_PATH || "/auth",
 };
 
 const hash = (token) => createHash("sha256").update(token).digest("hex");

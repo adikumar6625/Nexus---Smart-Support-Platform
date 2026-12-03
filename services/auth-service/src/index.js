@@ -30,4 +30,6 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 4001;
-app.listen(PORT, () => console.log(`Auth Service listening on port ${PORT}`));
+app.listen(PORT, process.env.BIND_HOST || "0.0.0.0", () =>
+  console.log(`Auth Service listening on port ${PORT}`),
+);

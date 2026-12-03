@@ -79,7 +79,10 @@ function proxy(target, prefix) {
     target,
     changeOrigin: true,
     proxyTimeout: 15000,
-    pathRewrite: { ["^" + prefix]: "" },
+    pathRewrite: {
+      ["^" + (process.env.STOREFRONT_DIRECTORY ? "(?:/api)?" : "") + prefix]:
+        "",
+    },
     onError(error, req, res) {
       console.error("Upstream error", req.headers["x-request-id"], error.code);
       if (res.headersSent) return res.destroy();
@@ -136,4 +139,18 @@ app.use("/chat", authenticate, chatLimit, proxy(upstreams.AI_CHAT, "/chat"));
 app.use((req, res) => res.status(404).json({ error: "Route not found." }));
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`API Gateway listening on port ${PORT}`));
+const storefront = process.env.STOREFRONT_DIRECTORY;
+let server = app;
+if (storefront) {
+  const { join } = require("node:path");
+  server = express();
+  server.use("/api", app);
+  server.use(express.static(storefront));
+  server.get("*", (req, res) => {
+    if (!req.accepts("html") || req.path.startsWith("/assets/"))
+      return res.sendStatus(404);
+    return res.sendFile(join(storefront, "index.html"));
+  });
+}
+
+server.listen(PORT, () => console.log(`API Gateway listening on port ${PORT}`));

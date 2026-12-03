@@ -39,4 +39,6 @@ startCheckoutRecovery();
 startCancellationRecovery();
 
 const PORT = process.env.PORT || 4003;
-app.listen(PORT, () => console.log(`order-service listening on port ${PORT}`));
+app.listen(PORT, process.env.BIND_HOST || "0.0.0.0", () =>
+  console.log(`order-service listening on port ${PORT}`),
+);

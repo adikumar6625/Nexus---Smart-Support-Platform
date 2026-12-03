@@ -46,7 +46,7 @@ mongoose
   .then(async () => {
     await inventory.Reservation.init();
     console.log("Connected to MongoDB");
-    app.listen(PORT, () =>
+    app.listen(PORT, process.env.BIND_HOST || "0.0.0.0", () =>
       console.log(`product-service listening on port ${PORT}`),
     );
   })

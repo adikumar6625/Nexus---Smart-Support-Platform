@@ -46,6 +46,6 @@ app.use((error, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 4004;
-app.listen(PORT, () =>
+app.listen(PORT, process.env.BIND_HOST || "0.0.0.0", () =>
   console.log(`ai-chat-service listening on port ${PORT}`),
 );

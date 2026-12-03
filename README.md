@@ -62,4 +62,4 @@ For an existing PostgreSQL volume, follow the [migration instructions](docs/DEPL
 
 ## Documentation
 
-[Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API_DOCUMENTATION.md) · [OpenAPI](openapi.json) · [Deployment](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Security](SECURITY.md)
+[Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API_DOCUMENTATION.md) · [OpenAPI](openapi.json) · [Deployment](docs/DEPLOYMENT.md) · [Free-tier demo](docs/FREE_DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [Security](SECURITY.md)

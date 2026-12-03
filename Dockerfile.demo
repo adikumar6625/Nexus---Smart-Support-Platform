@@ -1,0 +1,18 @@
+FROM node:20-alpine AS storefront
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/index.html frontend/vite.config.js ./
+COPY frontend/src ./src
+RUN VITE_GATEWAY_URL=/api npm run build
+
+FROM node:20-alpine
+WORKDIR /app
+COPY api-gateway ./api-gateway
+COPY services ./services
+RUN for service in api-gateway services/*; do npm ci --prefix "$service" --omit=dev --no-audit --no-fund --fetch-retries=2 --fetch-timeout=20000 || exit 1; done
+COPY --from=storefront /frontend/dist ./public
+COPY scripts/start-free-demo.cjs ./scripts/start-free-demo.cjs
+USER node
+EXPOSE 3000
+CMD ["node", "scripts/start-free-demo.cjs"]
