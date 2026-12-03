@@ -35,12 +35,12 @@ jobs:
         timeout-minutes: 4
         run: |
           docker compose up -d --no-build --wait --wait-timeout 120
-          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 --max-time 5 http://localhost:3000/ready
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --max-time 5 http://localhost:3000/ready
       - run: node tests/live-smoke.cjs
       - run: docker compose restart api-gateway
       - name: Verify admin API
         run: |
-          curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 http://localhost:3000/health > /dev/null
+          curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 http://localhost:3000/ready > /dev/null
           node tests/admin-smoke.cjs
       - run: docker compose restart api-gateway
       - name: Verify storefront in Chromium
